@@ -12,6 +12,9 @@ MPU6050 mpu(Wire);         // compass
 Adafruit_8x16minimatrix matrix = Adafruit_8x16minimatrix();
 
 void LL_encoder(); // ประกาศล่วงหน้าสำหรับแท็บ .ino อื่น
+void runfd(int motor1, int motor2);
+void resetHeadingPID(float targetYaw);
+void runHeadingPID(int baseSpeed);
 
 ///////  ตัวแปร สวิตช์ sw3  /////////////////////////////////////
 #define _sw3 23
@@ -57,6 +60,9 @@ int shownumber = 0;
 
 volatile long right_wheel_pulse_count = 0; // เก็บค่าการหมุนของล้อ
 volatile long left_wheel_pulse_count = 0;
+
+// Encoder calibration: one wheel revolution produces 286 rising-edge pulses.
+const int ENCODER_COUNTS_PER_WHEEL_LAP = 286;
 
 ////////////////////////////////////////////////////////////////////////////
 // ประกาศตัวแปรสำหรับจัดการเวลา
@@ -258,7 +264,7 @@ void loop()
   {
     for (int x = 1; x >= 1; x++)
     {
-      program5();
+      mainProgram();
     }
   } // 323  ล้อยาง   //
 
@@ -354,38 +360,22 @@ void linestop()
   mpu.update();
   left_wheel_pulse_count = 0;
   right_wheel_pulse_count = 0;
-
-  yawAngle1 = mpu.getAngleZ();
-  // yawAngle = yawAngle - yawAngle;
-  yawAngle2 = 0;        // yawAngle = mpu6050.getAngleZ();
-  direct_degree = 1000; // set direct_degree เป็นค่าเริ่มต้น  1000
+  resetHeadingPID(mpu.getAngleZ());
+  int blackStableCount = 0;
 
   do
   {
     readport(); // อ่านค่าจากพอร์ต
-    mpu.update();
-    readport();
-    yawAngle2 = mpu.getAngleZ();
-    direct_degree = 1000 + (yawAngle2 - yawAngle1);
+    runHeadingPID(45);
 
-    // runfd(50,51); //delay(2);
-    if ((direct_degree >= 999) && (direct_degree <= 1001))
-    {
-      runfd(25, 25);
-    } //  runfd(60,61 ); runfd(40,41 );
-    // else if( direct_degree <= 1002  ) {runfd(50, 51);  }
-    else if (direct_degree > 1001)
-    {
-      runfd(35, 25);
-    } // runfd(65, 51);    //direct_degree มากกว่า 1000  หุ่นเบนซ้าย
-    else if (direct_degree < 999)
-    {
-      runfd(25, 35);
-    } // runfd(50, 65); //direct_degree มากกว่า 1000  หุ่นเบนขวา
+    if (port1 < ref1 && port2 < ref2)
+      blackStableCount++;
+    else
+      blackStableCount = 0;
 
     // Serial.print("Pulse1:");
     // Serial.println(left_wheel_pulse_count);
-  } while (port1 >= ref1 && port2 >= ref2); //     ( port1 > ref1 && port2 > ref2 )
+  } while (blackStableCount < 3); // both front sensors must see black steadily
 
   ikb.motor(1, 2, 30);
   ikb.motor(2, 2, 30); // หยุดลุย    runfd(-60,-51);
@@ -430,28 +420,17 @@ void testtime(int time_act)
   ao(); // หยุดการทำงานของอุปกรณ์
 }
 
-void runfd(int motor1, int motor2) /// วิ่งตามเส้น วิ่งตรง ตามกำหนดความเร็วของแต่ละมอเตอร์
+void runMotorSigned(int motor, int speed)
 {
-  int speeda = motor1;
-  int speedb = motor2;
-  if (speeda < 0)
-  {
-    ikb.motor(1, 2, abs(speeda)); // ถ้าความเร็วมอเตอร์น้อยกว่า 0 ให้หมุนกลับหลัง
-    ikb.motor(2, 1, speedb);      //  มอเตอร์ซ้ายหมุนค่อนข้างช้า
-  }
-  if (speedb < 0)
-  {
-    ikb.motor(2, 2, abs(speedb));
-    ikb.motor(1, 1, speeda);
-  }
+  speed = constrain(speed, -100, 100);
+  const int direction = (speed < 0) ? 2 : 1;
+  ikb.motor(motor, direction, abs(speed));
+}
 
-  else
-  {
-    ikb.motor(1, 1, speeda); // delay(1);
-    // ikb.motor(1, 1, speeda); //delay(1);
-    // ikb.motor(1, 1, speeda); //delay(1);
-    ikb.motor(2, 1, speedb); // delay(1);  //  มอเตอร์ซ้ายหมุนค่อนข้างช้า
-  }
+void runfd(int motor1, int motor2) /// Signed speed: positive forward, negative reverse.
+{
+  runMotorSigned(1, motor1);
+  runMotorSigned(2, motor2);
 }
 
 /////////////////////////////////

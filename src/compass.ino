@@ -1,15 +1,29 @@
-//////////////////////////////// เพิ่มฟังก์ชัน Calibrate Heading  ป้องกันการไหลค่าของเข็มทิศ//////////////////////
-
+// Return a robust stationary yaw baseline. Actual gyro offset calibration is
+// performed once in setup with mpu.calcOffsets(); keep the sensor still there.
 float calibrateYaw()
 {
-  float sum = 0;
-  for (int i = 0; i < 50; i++)
+  const int sampleCount = 21;
+  float samples[sampleCount];
+  for (int i = 0; i < sampleCount; ++i)
   {
     mpu.update();
-    sum += mpu.getAngleZ();
-    delay(5);
+    samples[i] = mpu.getAngleZ();
+    delay(6);
   }
-  return sum / 50.0;
+
+  // Insertion sort, then return the median to ignore an occasional noisy sample.
+  for (int i = 1; i < sampleCount; ++i)
+  {
+    const float value = samples[i];
+    int j = i - 1;
+    while (j >= 0 && samples[j] > value)
+    {
+      samples[j + 1] = samples[j];
+      --j;
+    }
+    samples[j + 1] = value;
+  }
+  return samples[sampleCount / 2];
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////
@@ -125,9 +139,14 @@ void testcompass() //  ทดสอบการทำงานของเข็
 ///////////////////////////////////////////////////////////////////////////////////
 void turncompass_RR(float targetAngle) //  void turncompass_RR(int turndegree)
 {
+  const float target = fabsf(targetAngle);
+  if (target < 0.5f)
+  {
+    ao();
+    return;
+  }
+
   ao();
-  ao();
-  calibrateYaw();
   left_wheel_pulse_count = 0;
   right_wheel_pulse_count = 0;
 
@@ -136,19 +155,18 @@ void turncompass_RR(float targetAngle) //  void turncompass_RR(int turndegree)
   mpu.update();
   float initialAngle = mpu.getAngleZ();
   float currentTurned = 0;
+  const unsigned long turnStart = millis();
+  const unsigned long turnTimeout = (unsigned long)max(3000.0f, target * 100.0f);
 
-  while (abs(currentTurned) < abs(targetAngle))
+  while ((target - fabsf(currentTurned) > 0.8f) && (millis() - turnStart < turnTimeout))
   {
     mpu.update();
     currentTurned = mpu.getAngleZ() - initialAngle;
 
-    float error = abs(targetAngle) - abs(currentTurned);
-    int speed = 65; // ความเร็วเริ่มต้น
-
-    // ขั้นบันไดลดความเร็ว เพื่อลดแรงเฉื่อย
-    // if (error < 30) speed = 30;
-    if (error < 20)
-      speed = 25;
+    const float error = target - fabsf(currentTurned);
+    const int approachSpeed = (int)constrain(error * 2.0f, 18.0f, 70.0f);
+    const int rampSpeed = min(70, 30 + (int)((millis() - turnStart) / 25));
+    const int speed = min(approachSpeed, rampSpeed);
 
     if (targetAngle > 0)
     {
@@ -162,6 +180,7 @@ void turncompass_RR(float targetAngle) //  void turncompass_RR(int turndegree)
       ikb.motor(2, 1, speed);
       // move(speed, -speed);            // เลี้ยวขวา
     }
+    delay(5);
   } // end while
 
   /////////////////////////////////////////////////////////////////
@@ -212,9 +231,14 @@ void turncompass_RR(float targetAngle) //  void turncompass_RR(int turndegree)
 
 void turncompass_LL(float targetAngle) //   Ok  good   เลี้ยวซ้าย โดยใช้เข็มทิศ  แบบขั้นตอนเดียว
 {
+  const float target = fabsf(targetAngle);
+  if (target < 0.5f)
+  {
+    ao();
+    return;
+  }
+
   ao();
-  ao();
-  calibrateYaw();
   mpu.update();
   left_wheel_pulse_count = 0;
   right_wheel_pulse_count = 0;
@@ -223,20 +247,18 @@ void turncompass_LL(float targetAngle) //   Ok  good   เลี้ยวซ้�
 
   float startAngle = mpu.getAngleZ(); // เก็บค่ามุมเริ่มต้นก่อนเลี้ยว
   float currentAngle = 0;
+  const unsigned long turnStart = millis();
+  const unsigned long turnTimeout = (unsigned long)max(3000.0f, target * 100.0f);
 
-  // วนลูปจนกว่าจะได้มุมที่ต้องการ
-  while (abs(currentAngle) < abs(targetAngle))
+  while ((target - fabsf(currentAngle) > 0.8f) && (millis() - turnStart < turnTimeout))
   {
     mpu.update();
     currentAngle = mpu.getAngleZ() - startAngle;
 
-    // คำนวณความแตกต่างของมุม
-    float error = abs(targetAngle) - abs(currentAngle);
-
-    // ปรับความเร็วแบบ Proportional (ยิ่งใกล้เป้าหมายยิ่งช้าลง)
-    int speed = 60; // ความเร็วพื้นฐาน
-    if (error < 20)
-      speed = 25; // ลดความเร็วเมื่อใกล้ถึงเพื่อความแม่นยำ
+    const float error = target - fabsf(currentAngle);
+    const int approachSpeed = (int)constrain(error * 2.0f, 18.0f, 70.0f);
+    const int rampSpeed = min(70, 30 + (int)((millis() - turnStart) / 25));
+    const int speed = min(approachSpeed, rampSpeed);
 
     if (targetAngle > 0)
     {
@@ -252,6 +274,8 @@ void turncompass_LL(float targetAngle) //   Ok  good   เลี้ยวซ้�
       ikb.motor(2, 2, speed);
       // move(speed, -speed);
     }
+
+    delay(5);
 
   } // end while
 

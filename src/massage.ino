@@ -629,7 +629,7 @@ void msg10()
         // Clear and draw
         matrix.clear();
         matrix.setCursor(xPos, 0); // matrix.setCursor(0,0); ==> ไม่วิ่ง
-        matrix.print("10Pro5");    // ข้อความที่ต้องการให้วิ่ง
+        matrix.print("MainProg");    // ข้อความที่ต้องการให้วิ่ง
         matrix.writeDisplay();
 
         // Move position for next update

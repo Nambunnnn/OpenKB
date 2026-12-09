@@ -1,3 +1,83 @@
+void runfd(int motor1, int motor2);
+
+struct HeadingPIDState
+{
+  float targetYaw;
+  float integral;
+  float previousError;
+  float filteredDerivative;
+  float currentBaseSpeed;
+  float currentCorrection;
+  unsigned long previousTime;
+};
+
+static HeadingPIDState headingPID = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0};
+
+void resetHeadingPID(float targetYaw)
+{
+  headingPID.targetYaw = targetYaw;
+  headingPID.integral = 0.0f;
+  headingPID.previousError = 0.0f;
+  headingPID.filteredDerivative = 0.0f;
+  headingPID.currentBaseSpeed = 0.0f;
+  headingPID.currentCorrection = 0.0f;
+  headingPID.previousTime = millis();
+}
+
+void runHeadingPID(int baseSpeed)
+{
+  const float KP = 2.0f;
+  const float KI = 0.0f;
+  const float KD = 0.08f;
+  const float MAX_CORRECTION = 30.0f;
+
+  mpu.update();
+  const unsigned long now = millis();
+  float dt = (now - headingPID.previousTime) / 1000.0f;
+  if (dt < 0.01f)
+    dt = 0.01f;
+  headingPID.previousTime = now;
+
+  // Limit acceleration to reduce wheel lift when starting or speeding up.
+  const float requestedSpeed = (float)baseSpeed;
+  const float maxSpeedChange = 70.0f * dt; // acceleration limit in motor power points per second
+  if (fabsf(requestedSpeed) > fabsf(headingPID.currentBaseSpeed) &&
+      (requestedSpeed == 0.0f || headingPID.currentBaseSpeed == 0.0f ||
+       ((requestedSpeed > 0.0f) == (headingPID.currentBaseSpeed > 0.0f))))
+  {
+    const float difference = requestedSpeed - headingPID.currentBaseSpeed;
+    headingPID.currentBaseSpeed += constrain(difference, -maxSpeedChange, maxSpeedChange);
+  }
+  else
+  {
+    headingPID.currentBaseSpeed = requestedSpeed;
+  }
+
+  float error = headingPID.targetYaw - mpu.getAngleZ();
+  if (fabsf(error) < 0.2f)
+    error = 0.0f;
+  headingPID.integral += error * dt;
+  headingPID.integral = constrain(headingPID.integral, -10.0f, 10.0f);
+
+  const float derivative = (error - headingPID.previousError) / dt;
+  headingPID.filteredDerivative = 0.8f * headingPID.filteredDerivative + 0.2f * derivative;
+  headingPID.previousError = error;
+
+  float targetCorrection = KP * error + KI * headingPID.integral + KD * headingPID.filteredDerivative;
+  targetCorrection = constrain(targetCorrection, -MAX_CORRECTION, MAX_CORRECTION);
+
+  // Smooth steering changes to reduce left-right oscillation.
+  const float maxCorrectionChange = 100.0f * dt;
+  const float correctionChange = targetCorrection - headingPID.currentCorrection;
+  headingPID.currentCorrection += constrain(correctionChange, -maxCorrectionChange, maxCorrectionChange);
+
+  const float direction = (headingPID.currentBaseSpeed < 0) ? -1.0f : 1.0f;
+  const int rightSpeed = (int)constrain(headingPID.currentBaseSpeed + direction * headingPID.currentCorrection, -100.0f, 100.0f);
+  const int leftSpeed = (int)constrain(headingPID.currentBaseSpeed - direction * headingPID.currentCorrection, -100.0f, 100.0f);
+  runfd(rightSpeed, leftSpeed);
+  delay(10);
+}
+
 void runblock_encoder()
 {
   left_wheel_pulse_count = 0;
@@ -20,40 +100,14 @@ void goback_encoder(int goback) // ถอยหลังโดยใช้อน
   mpu.update();
   left_wheel_pulse_count = 0;
   right_wheel_pulse_count = 0;
-
-  yawAngle1 = mpu.getAngleZ();
-  // yawAngle = yawAngle - yawAngle;
-  yawAngle2 = 0;        // yawAngle = mpu6050.getAngleZ();
-  direct_degree = 1000; // set direct_degree เป็นค่าเริ่มต้น  1000
+  resetHeadingPID(mpu.getAngleZ());
 
   ao();
 
   do
   {
-    mpu.update();
     readport();
-    yawAngle2 = mpu.getAngleZ();
-    direct_degree = 1000 + (yawAngle2 - yawAngle1);
-
-    // ikb.motor(1, 2, 50);
-    // ikb.motor(2, 2, 51);     // runfd(50,51); //delay(2);
-
-    if ((direct_degree >= 999) && (direct_degree <= 1001))
-    {
-      ikb.motor(1, 2, 40);
-      ikb.motor(2, 2, 40);
-    } //     {ikb.motor(1, 2, 50);  ikb.motor(2, 2, 50);     }
-
-    else if (direct_degree > 1001)
-    {
-      ikb.motor(1, 2, 41);
-      ikb.motor(2, 2, 37);
-    } // runfd(65, 51);    //direct_degree มากกว่า 1000  หุ่นเบนซ้าย
-    else if (direct_degree < 999)
-    {
-      ikb.motor(1, 2, 35);
-      ikb.motor(2, 2, 40);
-    } // runfd(50, 65); //direct_degree มากกว่า 1000  หุ่นเบนขวา
+    runHeadingPID(-40);
 
     Serial.print("Pulse1:");
     Serial.println(left_wheel_pulse_count);
@@ -63,59 +117,87 @@ void goback_encoder(int goback) // ถอยหลังโดยใช้อน
   // ikb.motor(1, 1, 0); ikb.motor(2, 1, 0);  ao();
 }
 
-void run_encoder(int wheel_count) ////ใช้ได้ แต่.. ตอนหยุดยังเบี่ยงขวาเล็กน้อย
+void run_encoder(int wheel_count) // wheel_count is an encoder-pulse target, not laps.
 {
+  if (wheel_count <= 0)
+  {
+    ao();
+    return;
+  }
+
+  const float BASE_SPEED = 60.0f;
+
+  ao();
   mpu.update();
+  resetHeadingPID(mpu.getAngleZ());
+
+  noInterrupts();
   left_wheel_pulse_count = 0;
   right_wheel_pulse_count = 0;
+  interrupts();
 
-  yawAngle1 = mpu.getAngleZ();
-  // yawAngle = yawAngle - yawAngle;
-  yawAngle2 = 0;        // yawAngle = mpu6050.getAngleZ();
-  direct_degree = 1000; // set direct_degree เป็นค่าเริ่มต้น  1000
+  unsigned long lastDisplayTime = millis();
+  long leftCount = 0;
+  long rightCount = 0;
 
-  do
+  matrix.setTextSize(1);
+  matrix.setTextWrap(false);
+  matrix.setTextColor(LED_ON);
+  matrix.setRotation(1);
+
+  while (true)
   {
     mpu.update();
-    readport();
-    yawAngle2 = mpu.getAngleZ();
-    direct_degree = 1000 + (yawAngle2 - yawAngle1);
 
-    runfd(50, 51); // delay(2);
-    if ((direct_degree >= 999) && (direct_degree <= 1001))
+    // Snapshot both ISR counters together, then use their average for distance.
+    noInterrupts();
+    leftCount = left_wheel_pulse_count;
+    rightCount = right_wheel_pulse_count;
+    interrupts();
+
+    const long averageCount = (leftCount + rightCount) / 2;
+    if (averageCount >= wheel_count)
+      break;
+    const long countsRemaining = wheel_count - averageCount;
+    const float baseSpeed = constrain((float)countsRemaining, 25.0f, BASE_SPEED);
+
+    runHeadingPID((int)baseSpeed);
+
+    const unsigned long now = millis();
+    if (now - lastDisplayTime >= 100)
     {
-      runfd(50, 50);
-    } //  runfd(60,61 );ตรงจ้า
-    // else if( direct_degree <= 1002  ) {runfd(50, 51);  }
-    else if (direct_degree > 1001)
-    {
-      runfd(65, 55);
-    } // {runfd(65, 25);  } runfd(65, 51);    //direct_degree มากกว่า 1000  หุ่นเบนซ้าย
-    else if (direct_degree < 999)
-    {
-      runfd(50, 65);
-    } // runfd(50, 65); //direct_degree มากกว่า 1000  หุ่นเบนขวา
+      Serial.print("Encoder L/R/avg: ");
+      Serial.print(leftCount);
+      Serial.print(" / ");
+      Serial.print(rightCount);
+      Serial.print(" / ");
+      Serial.println(averageCount);
 
-    matrix.setTextSize(1);
-    matrix.setTextWrap(false); // we dont want text to wrap so it scrolls nicely
-    matrix.setTextColor(LED_ON);
-    matrix.setRotation(1);
+      matrix.clear();
+      matrix.setCursor(0, 0);
+      matrix.print(averageCount);
+      matrix.writeDisplay();
+      lastDisplayTime = now;
+    }
 
-    Serial.print("Pulse1:");
-    Serial.println(left_wheel_pulse_count);
-    matrix.clear();
-    matrix.setCursor(0, 0);                // matrix.setCursor(0,0); ==> ไม่วิ่ง
-    matrix.print(right_wheel_pulse_count); // ข้อความที่ต้องการให้วิ่ง
-    matrix.writeDisplay();
+  }
 
-  } while (right_wheel_pulse_count < wheel_count); // ล้อหมุน  1  รอบ  = 120    &&  ( port1 > ref1 && port2 > ref2 )
-
-  // ikb.motor(1, 2, 50); delay(30);   //* เพื่อดึงให้หุ่นเบนซ้ายนิด1 ให้หุ่นตรง
   ao();
   matrix.setRotation(0);
-  // ikb.motor(1, 1, 0); ikb.motor(2, 1, 0);  ao();
+}
 
-} // end  void
+// Convenient distance API: 1.0 means one wheel revolution (286 pulses).
+void run_encoder_laps(float laps)
+{
+  if (laps <= 0.0f)
+  {
+    ao();
+    return;
+  }
+
+  const int targetCounts = (int)(laps * ENCODER_COUNTS_PER_WHEEL_LAP + 0.5f);
+  run_encoder(targetCounts);
+}
 
 //////////////////////////////////////////////////////////////////////
 
@@ -124,33 +206,12 @@ void run_encoder2(int wheel_count)
   mpu.update();
   left_wheel_pulse_count = 0;
   right_wheel_pulse_count = 0;
-
-  yawAngle1 = mpu.getAngleZ();
-  // yawAngle = yawAngle - yawAngle;
-  yawAngle2 = 0;        // yawAngle = mpu6050.getAngleZ();
-  direct_degree = 1000; // set direct_degree เป็นค่าเริ่มต้น  1000
+  resetHeadingPID(mpu.getAngleZ());
 
   do
   {
-    mpu.update();
     readport();
-    yawAngle2 = mpu.getAngleZ();
-    direct_degree = 1000 + (yawAngle2 - yawAngle1); // เข็มทิศ หมุนขวาค่าลด  หมุนซ้าย ค่าเพิ่ม
-
-    // runfd(50,51); //delay(2);
-    if ((direct_degree >= 999) && (direct_degree <= 1001))
-    {
-      runfd(53, 53);
-    } //  runfd(60,61 );
-    // else if( direct_degree <= 1002  ) {runfd(50, 51);  }
-    else if (direct_degree > 1001)
-    {
-      runfd(55, 50);
-    } // {runfd(65, 25);  } runfd(65, 51);    //direct_degree มากกว่า 1000  หุ่นเยนต์ซ้าย
-    else if (direct_degree < 999)
-    {
-      runfd(48, 55);
-    } // runfd(50, 65); //direct_degree มากกว่า 1000  หุ่นยนต์ขวา
+    runHeadingPID(60);
     Serial.print("Pulse1:");
     Serial.println(left_wheel_pulse_count);
   } while ((right_wheel_pulse_count < wheel_count)); // ล้อหมุน  1  รอบ  = 120    &&  ( port1 > ref1 && port2 > ref2 )
@@ -164,42 +225,16 @@ void run_encoder2(int wheel_count)
 
 void run_encoder3(int speed_3, int wheel_count) // สำหรับ กำหนดความเร็วและวิ่งตามระยะทางโดยencoder ถอยหลังแล้วหยุด
 {
-  float Kp_gyro = 4; // float Kp_gyro = 1.5;
   mpu.update();
   left_wheel_pulse_count = 0;
   right_wheel_pulse_count = 0;
-  float error_angle = 0;
-
-  yawAngle1 = mpu.getAngleZ();
-  // yawAngle = yawAngle - yawAngle;
-  yawAngle2 = 0;             // yawAngle = mpu6050.getAngleZ();
-  int direct_degree3 = 1000; // set direct_degree เป็นค่าเริ่มต้น  1000
+  resetHeadingPID(mpu.getAngleZ());
+  int direct_degree3 = 1000;
 
   do
   {
-    mpu.update();
     readport();
-    yawAngle2 = mpu.getAngleZ();
-    direct_degree3 = 1000 + (yawAngle2 - yawAngle1); // เข็มทิศ หมุนขวาค่าลด  หมุนซ้าย ค่าเพิ่ม
-
-    if ((direct_degree3) > 1000)
-    {
-      error_angle = direct_degree3 - 1000;
-      ikb.motor(1, 1, speed_3);
-      ikb.motor(2, 1, speed_3 - (error_angle * Kp_gyro));
-    }
-    if ((direct_degree3) < 1000)
-    {
-      error_angle = 1000 - direct_degree3;
-      ikb.motor(1, 1, speed_3);
-      ikb.motor(2, 1, speed_3 + (error_angle * Kp_gyro));
-    }
-
-    else
-    {
-      ikb.motor(1, 1, speed_3);
-      ikb.motor(2, 1, speed_3);
-    }
+    runHeadingPID(speed_3);
 
     /*------โค้ดเดิม ------
 
@@ -313,54 +348,11 @@ void run_encoder_headingPID(int baseSpeed, int wheel_count)
   mpu.update();
   left_wheel_pulse_count = 0;
   right_wheel_pulse_count = 0;
-  float Kp_h = 1.5; // float Kp_h = 2.5;
-  float Ki_h = 0.00;
-  float Kd_h = 0.5; // float Kd_h = 1.2;
+  resetHeadingPID(calibrateYaw());
 
-  float headingIntegral = 0;
-  float lastHeadingError = 0;
-
-  float targetYaw = calibrateYaw();
-  // float targetYaw = mpu.getAngleZ();   // ตั้ง heading เป้าหมาย
-  headingIntegral = 0;
-  lastHeadingError = 0;
-
-  unsigned long lastT = millis();
-
-  while (right_wheel_pulse_count < wheel_count)
+  while (((left_wheel_pulse_count + right_wheel_pulse_count) / 2) < wheel_count)
   {
-    mpu.update();
-
-    float currentYaw = mpu.getAngleZ();
-    float error = targetYaw - currentYaw;
-    // float error = currentYaw - targetYaw;   // error heading
-
-    if (abs(error) < 0.3)
-      error = 0;
-    // === PID Heading ===
-    unsigned long now = millis();
-    float dt = (now - lastT) / 1000.0;
-    lastT = now;
-
-    headingIntegral += error * dt;
-    float derivative = (error - lastHeadingError) / dt;
-    lastHeadingError = error;
-
-    float correction = Kp_h * error +
-                       Ki_h * headingIntegral +
-                       Kd_h * derivative;
-
-    // === จำกัด correction ===
-    correction = constrain(correction, -20, 20);
-
-    // === ถอยหลังแบบ PID ===
-    // int leftSpeed  = baseSpeed - correction;
-    // int rightSpeed = baseSpeed + correction;
-
-    int leftSpeed = baseSpeed + correction; // <<<< สลับฝั่ง
-    int rightSpeed = baseSpeed - correction;
-
-    runfd(leftSpeed, rightSpeed);
+    runHeadingPID(baseSpeed);
   }
 
   ao();
