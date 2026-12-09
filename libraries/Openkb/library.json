@@ -1,0 +1,17 @@
+{
+  "name" : "kbide-plugin-oled",
+  "title": "OLED 128x64",
+  "keywords": "oled, esp32, esp8266, arduino",
+  "description": "Plugin oled for KB-IDE",
+  "category":"Display",
+  "git": "https://github.com/cmmc-kbide/kbide-plugin-oled/",
+  "author": "cmmakerclub",
+  "email": "",
+  "url": "https://github.com/cmmc-kbide/kbide-plugin-oled/",
+  "version": "1.0.0",
+  "board" : "",
+  "platform": ["arduino-esp32"],
+  "license": "",
+  "image" : "/static/display.png",
+  "homepage": "http://www.kbide.org"
+}

@@ -1,94 +1,93 @@
 
 ////////////////////////////////////////////////////////////////////
-void  msg1()
+void msg1()
 {
-        matrix.setTextSize(1);
-  matrix.setTextWrap(false);  // we dont want text to wrap so it scrolls nicely
-  matrix.setTextColor(LED_ON);
-  matrix.setRotation(1);
-  for (int8_t x=7; x>=-55; x--) {   // ทำให้ข้อความวิ่ง   (int8_t x=7; x>=-36; x--)
-    matrix.clear();
-    matrix.setCursor(x,0);        // matrix.setCursor(0,0); ==> ไม่วิ่ง
-    matrix.print("sw1 press");           // ข้อความที่ต้องการให้วิ่ง
-    matrix.writeDisplay();
-    delay(30);
-  }
-  matrix.setRotation(0);
-
+    matrix.setTextSize(1);
+    matrix.setTextWrap(false); // we dont want text to wrap so it scrolls nicely
+    matrix.setTextColor(LED_ON);
+    matrix.setRotation(1);
+    for (int8_t x = 7; x >= -55; x--)
+    { // ทำให้ข้อความวิ่ง   (int8_t x=7; x>=-36; x--)
+        matrix.clear();
+        matrix.setCursor(x, 0);    // matrix.setCursor(0,0); ==> ไม่วิ่ง
+        matrix.print("sw1 press"); // ข้อความที่ต้องการให้วิ่ง
+        matrix.writeDisplay();
+        delay(30);
+    }
+    matrix.setRotation(0);
 }
 
 ////////////////////////////////////////////////////////////////////////////
 
-void  msg2()
+void msg2()
 {
-        matrix.setTextSize(1);
-  matrix.setTextWrap(false);  // we dont want text to wrap so it scrolls nicely
-  matrix.setTextColor(LED_ON);
-  matrix.setRotation(1);
-  for (int8_t x=7; x>=-100; x--) {   // ทำให้ข้อความวิ่ง   (int8_t x=7; x>=-36; x--)
-    matrix.clear();
-    matrix.setCursor(x,0);  //matrix.setCursor(x,0);  //ถ้ามี x ตัวหนังสือจะวิ่ง  // matrix.setCursor(0,0); ==> ไม่วิ่ง
-   // matrix.print("Tee World");           // ข้อความที่ต้องการให้วิ่ง
-    matrix.print("P1=" + String(port1)+" "+"P2=" + String(port2));           // ข้อความที่ต้องการให้วิ่ง
-   //matrix.print(port1);
-    matrix.writeDisplay();
-    delay(25);
-  }
-  //matrix.setRotation(0);
+    matrix.setTextSize(1);
+    matrix.setTextWrap(false); // we dont want text to wrap so it scrolls nicely
+    matrix.setTextColor(LED_ON);
+    matrix.setRotation(1);
+    for (int8_t x = 7; x >= -100; x--)
+    { // ทำให้ข้อความวิ่ง   (int8_t x=7; x>=-36; x--)
+        matrix.clear();
+        matrix.setCursor(x, 0); // matrix.setCursor(x,0);  //ถ้ามี x ตัวหนังสือจะวิ่ง  // matrix.setCursor(0,0); ==> ไม่วิ่ง
+        // matrix.print("Tee World");           // ข้อความที่ต้องการให้วิ่ง
+        matrix.print("P1=" + String(port1) + " " + "P2=" + String(port2)); // ข้อความที่ต้องการให้วิ่ง
+                                                                           // matrix.print(port1);
+        matrix.writeDisplay();
+        delay(25);
+    }
+    // matrix.setRotation(0);
+}
 
-}  
-
-void  msg3()
+void msg3()
 {
-        matrix.setTextSize(1);
-  matrix.setTextWrap(false);  // we dont want text to wrap so it scrolls nicely
-  matrix.setTextColor(LED_ON);
-  matrix.setRotation(1);
-  for (int8_t x=7; x>=-100; x--) {   // ทำให้ข้อความวิ่ง   (int8_t x=7; x>=-36; x--)
-    matrix.clear();
-    matrix.setCursor(x,0);  //matrix.setCursor(x,0);  //ถ้ามี x ตัวหนังสือจะวิ่ง  // matrix.setCursor(0,0); ==> ไม่วิ่ง
-   // matrix.print("Tee World");           // ข้อความที่ต้องการให้วิ่ง
-    matrix.print("P3=" + String(port3)+" "+"P4=" + String(port4));           // ข้อความที่ต้องการให้วิ่ง
-   //matrix.print(port1);
-    matrix.writeDisplay();
-    delay(25);
-  }
-  //matrix.setRotation(0);
+    matrix.setTextSize(1);
+    matrix.setTextWrap(false); // we dont want text to wrap so it scrolls nicely
+    matrix.setTextColor(LED_ON);
+    matrix.setRotation(1);
+    for (int8_t x = 7; x >= -100; x--)
+    { // ทำให้ข้อความวิ่ง   (int8_t x=7; x>=-36; x--)
+        matrix.clear();
+        matrix.setCursor(x, 0); // matrix.setCursor(x,0);  //ถ้ามี x ตัวหนังสือจะวิ่ง  // matrix.setCursor(0,0); ==> ไม่วิ่ง
+        // matrix.print("Tee World");           // ข้อความที่ต้องการให้วิ่ง
+        matrix.print("P3=" + String(port3) + " " + "P4=" + String(port4)); // ข้อความที่ต้องการให้วิ่ง
+                                                                           // matrix.print(port1);
+        matrix.writeDisplay();
+        delay(25);
+    }
+    // matrix.setRotation(0);
+}
 
-}  
-
-
-void  msg_count()
+void msg_count()
 {
-     
-            for (int y = 1; y >=0  ; y--) { //ให้วนรอบโดยกำหนดให้ X = 0 ถึง 9
+
+    for (int y = 1; y >= 0; y--)
+    {                         // ให้วนรอบโดยกำหนดให้ X = 0 ถึง 9
         Serial.print("Y = "); // พิมพ์ข้อมความส่งเข้าคอมพิวเตอร์ "X = "
-        Serial.println(y); // พิมพ์ค่าชองตัวแปร x
-                matrix.setTextSize(1);
-                matrix.setTextWrap(false);  // we dont want text to wrap so it scrolls nicely
-                matrix.setTextColor(LED_ON);
-                matrix.setRotation(1);
-                for (int8_t x=7; x>=-20; x--) {   // ทำให้ข้อความวิ่ง   (int8_t x=7; x>=-36; x--)
-                  matrix.clear();
-                  matrix.setCursor(0,0);   // matrix.setCursor(0,0); ==> ไม่วิ่ง  matrix.setCursor(x,0); ==> วิ่ง 
-                //  matrix.print("sw1 press");           // ข้อความที่ต้องการให้วิ่ง
-                   matrix.print(y);           // ข้อความที่ต้องการให้วิ่ง
-                  matrix.writeDisplay();
-                  delay(30);
-                  }
-                   matrix.setRotation(0);
-        
-        delay(200); //หน่วงเวลา 990mS
+        Serial.println(y);    // พิมพ์ค่าชองตัวแปร x
+        matrix.setTextSize(1);
+        matrix.setTextWrap(false); // we dont want text to wrap so it scrolls nicely
+        matrix.setTextColor(LED_ON);
+        matrix.setRotation(1);
+        for (int8_t x = 7; x >= -20; x--)
+        { // ทำให้ข้อความวิ่ง   (int8_t x=7; x>=-36; x--)
+            matrix.clear();
+            matrix.setCursor(0, 0); // matrix.setCursor(0,0); ==> ไม่วิ่ง  matrix.setCursor(x,0); ==> วิ่ง
+                                    //  matrix.print("sw1 press");           // ข้อความที่ต้องการให้วิ่ง
+            matrix.print(y);        // ข้อความที่ต้องการให้วิ่ง
+            matrix.writeDisplay();
+            delay(30);
         }
-     
+        matrix.setRotation(0);
 
+        delay(200); // หน่วงเวลา 990mS
+    }
 }
 
 //////////////////////////////////////////////////////////////////////////
 
 /*void  msg_sound_count_()  //
 {
-     
+
                 for (int y = 8; y >=0  ; y--) { //ให้วนรอบโดยกำหนดให้ X = 0 ถึง 9
         Serial.print("Y = "); // พิมพ์ข้อมความส่งเข้าคอมพิวเตอร์ "X = "
         Serial.println(y); // พิมพ์ค่าชองตัวแปร x
@@ -98,26 +97,26 @@ void  msg_count()
                 matrix.setRotation(1);
                 for (int8_t x=7; x>=-20; x--) {   // ทำให้ข้อความวิ่ง   (int8_t x=7; x>=-36; x--)
                   matrix.clear();
-                  matrix.setCursor(0,0);   // matrix.setCursor(0,0); ==> ไม่วิ่ง  matrix.setCursor(x,0); ==> วิ่ง 
+                  matrix.setCursor(0,0);   // matrix.setCursor(0,0); ==> ไม่วิ่ง  matrix.setCursor(x,0); ==> วิ่ง
                 //  matrix.print("sw1 press");           // ข้อความที่ต้องการให้วิ่ง
                    matrix.print(y);           // ข้อความที่ต้องการให้วิ่ง
                   matrix.writeDisplay();
                   delay(30);
                   }
                    matrix.setRotation(0);
-        
-           delay(200);   
+
+           delay(200);
           if    (y==5) { sound_buzzer();  }
           else  if (y==3) {sound_buzzer();  }
           else  if (y==2) {sound_buzzer();  }
           else  if (y==1) {sound_buzzer();  }
-                           
+
           else  if (y==0) {  sound_buzzer(); }
-   
-                           
-                           
+
+
+
         }  //end for
-    
+
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -134,50 +133,52 @@ void  msg_count()
 
  }*/
 
+//////////////////////////////////////////////////////////////////////////////
 
- //////////////////////////////////////////////////////////////////////////////
-
- ////////////ข้อความเมนู//////////////////////////
-void  msg111()
+////////////ข้อความเมนู//////////////////////////
+void msg111()
 {
-  unsigned long currentMillis = millis();
-   
-   if (currentMillis - previousMillis >= SCROLL_DELAY) 
-         {
-              previousMillis = currentMillis;
-              needsUpdate = true;         //เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา          
-          }
-    
-    // Only update when needed   //เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา   
-    if (needsUpdate) 
-        {
+    unsigned long currentMillis = millis();
+
+    if (currentMillis - previousMillis >= SCROLL_DELAY)
+    {
+        previousMillis = currentMillis;
+        needsUpdate = true; // เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา
+    }
+
+    // Only update when needed   //เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา
+    if (needsUpdate)
+    {
         // Check switches first
-        if (sw1() == 0 || sw2() == 0) 
-            {
-                matrix.setRotation(0);
-                return;
-            }
-        
+        if (sw1() == 0 || sw2() == 0)
+        {
+            matrix.setRotation(0);
+            return;
+        }
+
         // Setup matrix
         matrix.setTextSize(1);
         matrix.setTextWrap(false);
         matrix.setTextColor(LED_ON);
         matrix.setRotation(1);
-        
+
         // Clear and draw
         matrix.clear();
-        matrix.setCursor(xPos, 0);        // matrix.setCursor(0,0); ==> ไม่วิ่ง
-        matrix.print("1readport");    // ข้อความที่ต้องการให้วิ่ง
+        matrix.setCursor(xPos, 0); // matrix.setCursor(0,0); ==> ไม่วิ่ง
+        matrix.print("1readport"); // ข้อความที่ต้องการให้วิ่ง
         matrix.writeDisplay();
-        
+
         // Move position for next update
         xPos--;
-        if (xPos <= -55) {  xPos = 7;   }   // Reset position
-           needsUpdate = false;
-           
-    } // end if   
-                        
-         //////////////////////////////OLD COMMAND//////////////////////////////               
+        if (xPos <= -55)
+        {
+            xPos = 7;
+        } // Reset position
+        needsUpdate = false;
+
+    } // end if
+
+    //////////////////////////////OLD COMMAND//////////////////////////////
     /*                    matrix.setTextSize(1);
                   matrix.setTextWrap(false);  // we dont want text to wrap so it scrolls nicely
                   matrix.setTextColor(LED_ON);
@@ -187,8 +188,8 @@ void  msg111()
                         if (sw1() == 0 || sw2() == 0) {
                             break;  // ออกจาก loop ถ้ามีการกดสวิตช์
                         }
-                    
-                    
+
+
                     matrix.clear();
                     matrix.setCursor(x,0);        // matrix.setCursor(0,0); ==> ไม่วิ่ง
                     matrix.print("1readport");           // ข้อความที่ต้องการให้วิ่ง
@@ -197,472 +198,500 @@ void  msg111()
                   }
                   matrix.setRotation(0);
     */
-    
-}   // end void
+
+} // end void
 
 ////////////////////////////////////////////////////////////////////////////
 
-void  msg222()
+void msg222()
 {
-      ///คำสั่งโปรแกรมเดิม
-      /*          matrix.setTextSize(1);
-          matrix.setTextWrap(false);  // we dont want text to wrap so it scrolls nicely
-          matrix.setTextColor(LED_ON);
-          matrix.setRotation(1);
-          for (int8_t x=7; x>=-55; x--) {   // ทำให้ข้อความวิ่ง   (int8_t x=7; x>=-36; x--)
-              // ตรวจสอบสวิตช์ในแต่ละรอบของ loop
-                if (sw1() == 0 || sw2() == 0) {
-                    break;  // ออกจาก loop ถ้ามีการกดสวิตช์
-                }
-            
-            
-            matrix.clear();
-            matrix.setCursor(x,0);        // matrix.setCursor(0,0); ==> ไม่วิ่ง
-            matrix.print("2L-R-backstop");           // ข้อความที่ต้องการให้วิ่ง
-            matrix.writeDisplay();
-            delay(30);
-          }
-          matrix.setRotation(0);
-    */
-     ///คำสั่งโปรแกรมเดิม 
-//////////////ทดสอบคำสั่งใหม่////////////////
-
- // ประกาศตัวแปรสำหรับจัดการเวลา
-/// unsigned long previousMillis = 0;  // เวลาที่ผ่านมาครั้งล่าสุด
-//  const long interval = 30;          // ระยะเวลาที่ต้องการ (เดิมใช้ delay 30)
-//  int8_t scrollPosition = 7;         // ตำแหน่งเริ่มต้นของข้อความ
-// bool isScrolling = true;  // เพิ่มตัวแปรควบคุมสถานะการเลื่อน
+    /// คำสั่งโปรแกรมเดิม
+    /*          matrix.setTextSize(1);
+        matrix.setTextWrap(false);  // we dont want text to wrap so it scrolls nicely
+        matrix.setTextColor(LED_ON);
+        matrix.setRotation(1);
+        for (int8_t x=7; x>=-55; x--) {   // ทำให้ข้อความวิ่ง   (int8_t x=7; x>=-36; x--)
+            // ตรวจสอบสวิตช์ในแต่ละรอบของ loop
+              if (sw1() == 0 || sw2() == 0) {
+                  break;  // ออกจาก loop ถ้ามีการกดสวิตช์
+              }
 
 
+          matrix.clear();
+          matrix.setCursor(x,0);        // matrix.setCursor(0,0); ==> ไม่วิ่ง
+          matrix.print("2L-R-backstop");           // ข้อความที่ต้องการให้วิ่ง
+          matrix.writeDisplay();
+          delay(30);
+        }
+        matrix.setRotation(0);
+  */
+    /// คำสั่งโปรแกรมเดิม
+    //////////////ทดสอบคำสั่งใหม่////////////////
 
-  unsigned long currentMillis = millis();
-   
-   if (currentMillis - previousMillis >= SCROLL_DELAY) 
-         {
-              previousMillis = currentMillis;
-              needsUpdate = true;         //เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา          
-          }
-    
-    // Only update when needed   //เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา   
-    if (needsUpdate) 
-        {
+    // ประกาศตัวแปรสำหรับจัดการเวลา
+    /// unsigned long previousMillis = 0;  // เวลาที่ผ่านมาครั้งล่าสุด
+    //  const long interval = 30;          // ระยะเวลาที่ต้องการ (เดิมใช้ delay 30)
+    //  int8_t scrollPosition = 7;         // ตำแหน่งเริ่มต้นของข้อความ
+    // bool isScrolling = true;  // เพิ่มตัวแปรควบคุมสถานะการเลื่อน
+
+    unsigned long currentMillis = millis();
+
+    if (currentMillis - previousMillis >= SCROLL_DELAY)
+    {
+        previousMillis = currentMillis;
+        needsUpdate = true; // เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา
+    }
+
+    // Only update when needed   //เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา
+    if (needsUpdate)
+    {
         // Check switches first
-        if (sw1() == 0 || sw2() == 0) {
+        if (sw1() == 0 || sw2() == 0)
+        {
             matrix.setRotation(0);
             return;
         }
-        
+
         // Setup matrix
         matrix.setTextSize(1);
         matrix.setTextWrap(false);
         matrix.setTextColor(LED_ON);
         matrix.setRotation(1);
-        
+
         // Clear and draw
         matrix.clear();
-        matrix.setCursor(xPos, 0);        // matrix.setCursor(0,0); ==> ไม่วิ่ง
+        matrix.setCursor(xPos, 0); // matrix.setCursor(0,0); ==> ไม่วิ่ง
         matrix.print("2wang1");    // ข้อความที่ต้องการให้วิ่ง
         matrix.writeDisplay();
-        
+
         // Move position for next update
         xPos--;
-        if (xPos <= -55) {
-            xPos = 7;  // Reset position
+        if (xPos <= -55)
+        {
+            xPos = 7; // Reset position
         }
-        
+
         needsUpdate = false;
     } // end if
 
-
-     
 } // end void
 
 ////////////////////////////////////////////////////////////////
 
-void  msg333()
+void msg333()
 {
-      unsigned long currentMillis = millis();
-   
-   if (currentMillis - previousMillis >= SCROLL_DELAY) 
-         {
-              previousMillis = currentMillis;
-              needsUpdate = true;         //เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา          
-          }
-    
-    // Only update when needed   //เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา   
-    if (needsUpdate) 
-        {
+    unsigned long currentMillis = millis();
+
+    if (currentMillis - previousMillis >= SCROLL_DELAY)
+    {
+        previousMillis = currentMillis;
+        needsUpdate = true; // เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา
+    }
+
+    // Only update when needed   //เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา
+    if (needsUpdate)
+    {
         // Check switches first
-        if (sw1() == 0 || sw2() == 0)    // ตรวจสอบสวิตช์ในแต่ละรอบของ loop
-            {                            
-                matrix.setRotation(0);
-                return;                  // ออกจาก loop ถ้ามีการกดสวิตช์  
-            }
-        
+        if (sw1() == 0 || sw2() == 0) // ตรวจสอบสวิตช์ในแต่ละรอบของ loop
+        {
+            matrix.setRotation(0);
+            return; // ออกจาก loop ถ้ามีการกดสวิตช์
+        }
+
         // Setup matrix
         matrix.setTextSize(1);
         matrix.setTextWrap(false);
         matrix.setTextColor(LED_ON);
         matrix.setRotation(1);
-        
+
         // Clear and draw
         matrix.clear();
-        matrix.setCursor(xPos, 0);        // matrix.setCursor(0,0); ==> ไม่วิ่ง
-        matrix.print("3LLB");    // ข้อความที่ต้องการให้วิ่ง
+        matrix.setCursor(xPos, 0); // matrix.setCursor(0,0); ==> ไม่วิ่ง
+        matrix.print("3LLB");      // ข้อความที่ต้องการให้วิ่ง
         matrix.writeDisplay();
-        
+
         // Move position for next update
         xPos--;
-        if (xPos <= -55) {  xPos = 7;   }   // Reset position
-           needsUpdate = false;
-           
-    } // end if      
-        
-}     // end void
+        if (xPos <= -55)
+        {
+            xPos = 7;
+        } // Reset position
+        needsUpdate = false;
+
+    } // end if
+
+} // end void
 
 ////////////////////////////////////////////////////////////////
 
-void  msg444()
+void msg444()
 {
-        unsigned long currentMillis = millis();
-   
-   if (currentMillis - previousMillis >= SCROLL_DELAY) 
-         {
-              previousMillis = currentMillis;
-              needsUpdate = true;         //เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา          
-          }
-    
-    // Only update when needed   //เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา   
-    if (needsUpdate) 
-        {
+    unsigned long currentMillis = millis();
+
+    if (currentMillis - previousMillis >= SCROLL_DELAY)
+    {
+        previousMillis = currentMillis;
+        needsUpdate = true; // เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา
+    }
+
+    // Only update when needed   //เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา
+    if (needsUpdate)
+    {
         // Check switches first
-        if (sw1() == 0 || sw2() == 0)    // ตรวจสอบสวิตช์ในแต่ละรอบของ loop
-            {                            
-                matrix.setRotation(0);
-                return;                  // ออกจาก loop ถ้ามีการกดสวิตช์  
-            }
-        
+        if (sw1() == 0 || sw2() == 0) // ตรวจสอบสวิตช์ในแต่ละรอบของ loop
+        {
+            matrix.setRotation(0);
+            return; // ออกจาก loop ถ้ามีการกดสวิตช์
+        }
+
         // Setup matrix
         matrix.setTextSize(1);
         matrix.setTextWrap(false);
         matrix.setTextColor(LED_ON);
         matrix.setRotation(1);
-        
+
         // Clear and draw
         matrix.clear();
-        matrix.setCursor(xPos, 0);        // matrix.setCursor(0,0); ==> ไม่วิ่ง
-        matrix.print("4Pro4");    // ข้อความที่ต้องการให้วิ่ง
+        matrix.setCursor(xPos, 0); // matrix.setCursor(0,0); ==> ไม่วิ่ง
+        matrix.print("4Pro4");     // ข้อความที่ต้องการให้วิ่ง
         matrix.writeDisplay();
-        
+
         // Move position for next update
         xPos--;
-        if (xPos <= -55) {  xPos = 7;   }   // Reset position
-           needsUpdate = false;
-           
-    } // end if      
-        
-}     // end void
-        
+        if (xPos <= -55)
+        {
+            xPos = 7;
+        } // Reset position
+        needsUpdate = false;
+
+    } // end if
+
+} // end void
+
 ////////////////////////////////////////////////////////////////
 
-void  msg555()
+void msg555()
 {
-       unsigned long currentMillis = millis();
-   
-   if (currentMillis - previousMillis >= SCROLL_DELAY) 
-         {
-              previousMillis = currentMillis;
-              needsUpdate = true;         //เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา          
-          }
-    
-    // Only update when needed   //เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา   
-    if (needsUpdate) 
-        {
+    unsigned long currentMillis = millis();
+
+    if (currentMillis - previousMillis >= SCROLL_DELAY)
+    {
+        previousMillis = currentMillis;
+        needsUpdate = true; // เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา
+    }
+
+    // Only update when needed   //เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา
+    if (needsUpdate)
+    {
         // Check switches first
-        if (sw1() == 0 || sw2() == 0)    // ตรวจสอบสวิตช์ในแต่ละรอบของ loop
-            {                            
-                matrix.setRotation(0);
-                return;                  // ออกจาก loop ถ้ามีการกดสวิตช์  
-            }
-        
+        if (sw1() == 0 || sw2() == 0) // ตรวจสอบสวิตช์ในแต่ละรอบของ loop
+        {
+            matrix.setRotation(0);
+            return; // ออกจาก loop ถ้ามีการกดสวิตช์
+        }
+
         // Setup matrix
         matrix.setTextSize(1);
         matrix.setTextWrap(false);
         matrix.setTextColor(LED_ON);
         matrix.setRotation(1);
-        
+
         // Clear and draw
         matrix.clear();
-        matrix.setCursor(xPos, 0);        // matrix.setCursor(0,0); ==> ไม่วิ่ง
-        matrix.print("5TR_com");           // ข้อความที่ต้องการให้วิ่ง
+        matrix.setCursor(xPos, 0); // matrix.setCursor(0,0); ==> ไม่วิ่ง
+        matrix.print("5TR_com");   // ข้อความที่ต้องการให้วิ่ง
         matrix.writeDisplay();
-        
+
         // Move position for next update
         xPos--;
-        if (xPos <= -55) {  xPos = 7;   }   // Reset position
-           needsUpdate = false;
-           
-    } // end if      
-        
-}     // end void
-              
+        if (xPos <= -55)
+        {
+            xPos = 7;
+        } // Reset position
+        needsUpdate = false;
+
+    } // end if
+
+} // end void
+
 ////////////////////////////////////////////////////////////////
 
-void  msg666()
+void msg666()
 {
-        unsigned long currentMillis = millis();
-   
-   if (currentMillis - previousMillis >= SCROLL_DELAY) 
-         {
-              previousMillis = currentMillis;
-              needsUpdate = true;         //เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา          
-          }
-    
-    // Only update when needed   //เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา   
-    if (needsUpdate) 
-        {
+    unsigned long currentMillis = millis();
+
+    if (currentMillis - previousMillis >= SCROLL_DELAY)
+    {
+        previousMillis = currentMillis;
+        needsUpdate = true; // เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา
+    }
+
+    // Only update when needed   //เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา
+    if (needsUpdate)
+    {
         // Check switches first
-        if (sw1() == 0 || sw2() == 0)    // ตรวจสอบสวิตช์ในแต่ละรอบของ loop
-            {                            
-                matrix.setRotation(0);
-                return;                  // ออกจาก loop ถ้ามีการกดสวิตช์  
-            }
-        
+        if (sw1() == 0 || sw2() == 0) // ตรวจสอบสวิตช์ในแต่ละรอบของ loop
+        {
+            matrix.setRotation(0);
+            return; // ออกจาก loop ถ้ามีการกดสวิตช์
+        }
+
         // Setup matrix
         matrix.setTextSize(1);
         matrix.setTextWrap(false);
         matrix.setTextColor(LED_ON);
         matrix.setRotation(1);
-        
+
         // Clear and draw
         matrix.clear();
-        matrix.setCursor(xPos, 0);        // matrix.setCursor(0,0); ==> ไม่วิ่ง
-        matrix.print("6BST");           // ข้อความที่ต้องการให้วิ่ง
+        matrix.setCursor(xPos, 0); // matrix.setCursor(0,0); ==> ไม่วิ่ง
+        matrix.print("6BST");      // ข้อความที่ต้องการให้วิ่ง
         matrix.writeDisplay();
-        
+
         // Move position for next update
         xPos--;
-        if (xPos <= -55) {  xPos = 7;   }   // Reset position
-           needsUpdate = false;
-           
-    } // end if      
-        
-}     // end void
-            
+        if (xPos <= -55)
+        {
+            xPos = 7;
+        } // Reset position
+        needsUpdate = false;
+
+    } // end if
+
+} // end void
+
 ////////////////////////////////////////////////////////////////
 
-void  msg777()
+void msg777()
 {
-          unsigned long currentMillis = millis();
-   
-   if (currentMillis - previousMillis >= SCROLL_DELAY) 
-         {
-              previousMillis = currentMillis;
-              needsUpdate = true;         //เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา          
-          }
-    
-    // Only update when needed   //เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา   
-    if (needsUpdate) 
-        {
+    unsigned long currentMillis = millis();
+
+    if (currentMillis - previousMillis >= SCROLL_DELAY)
+    {
+        previousMillis = currentMillis;
+        needsUpdate = true; // เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา
+    }
+
+    // Only update when needed   //เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา
+    if (needsUpdate)
+    {
         // Check switches first
-        if (sw1() == 0 || sw2() == 0)    // ตรวจสอบสวิตช์ในแต่ละรอบของ loop
-            {                            
-                matrix.setRotation(0);
-                return;                  // ออกจาก loop ถ้ามีการกดสวิตช์  
-            }
-        
+        if (sw1() == 0 || sw2() == 0) // ตรวจสอบสวิตช์ในแต่ละรอบของ loop
+        {
+            matrix.setRotation(0);
+            return; // ออกจาก loop ถ้ามีการกดสวิตช์
+        }
+
         // Setup matrix
         matrix.setTextSize(1);
         matrix.setTextWrap(false);
         matrix.setTextColor(LED_ON);
         matrix.setRotation(1);
-        
+
         // Clear and draw
         matrix.clear();
-        matrix.setCursor(xPos, 0);        // matrix.setCursor(0,0); ==> ไม่วิ่ง
-        matrix.print("7Testcom");           // ข้อความที่ต้องการให้วิ่ง
+        matrix.setCursor(xPos, 0); // matrix.setCursor(0,0); ==> ไม่วิ่ง
+        matrix.print("7Testcom");  // ข้อความที่ต้องการให้วิ่ง
         matrix.writeDisplay();
-        
+
         // Move position for next update
         xPos--;
-        if (xPos <= -55) {  xPos = 7;   }   // Reset position
-           needsUpdate = false;
-           
-    } // end if      
-        
-}     // end void
-            
+        if (xPos <= -55)
+        {
+            xPos = 7;
+        } // Reset position
+        needsUpdate = false;
+
+    } // end if
+
+} // end void
+
 ////////////////////////////////////////////////////////////////
 
-void  msg888()
+void msg888()
 {
-   unsigned long currentMillis = millis();
-   
-   if (currentMillis - previousMillis >= SCROLL_DELAY) 
-         {
-              previousMillis = currentMillis;
-              needsUpdate = true;         //เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา          
-          }
-    
-    // Only update when needed   //เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา   
-    if (needsUpdate) 
-        {
+    unsigned long currentMillis = millis();
+
+    if (currentMillis - previousMillis >= SCROLL_DELAY)
+    {
+        previousMillis = currentMillis;
+        needsUpdate = true; // เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา
+    }
+
+    // Only update when needed   //เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา
+    if (needsUpdate)
+    {
         // Check switches first
-        if (sw1() == 0 || sw2() == 0)    // ตรวจสอบสวิตช์ในแต่ละรอบของ loop
-            {                            
-                matrix.setRotation(0);
-                return;                  // ออกจาก loop ถ้ามีการกดสวิตช์  
-            }
-        
+        if (sw1() == 0 || sw2() == 0) // ตรวจสอบสวิตช์ในแต่ละรอบของ loop
+        {
+            matrix.setRotation(0);
+            return; // ออกจาก loop ถ้ามีการกดสวิตช์
+        }
+
         // Setup matrix
         matrix.setTextSize(1);
         matrix.setTextWrap(false);
         matrix.setTextColor(LED_ON);
         matrix.setRotation(1);
-        
+
         // Clear and draw
         matrix.clear();
-        matrix.setCursor(xPos, 0);        // matrix.setCursor(0,0); ==> ไม่วิ่ง
-        matrix.print("8run en");           // ข้อความที่ต้องการให้วิ่ง
+        matrix.setCursor(xPos, 0); // matrix.setCursor(0,0); ==> ไม่วิ่ง
+        matrix.print("8run en");   // ข้อความที่ต้องการให้วิ่ง
         matrix.writeDisplay();
-        
+
         // Move position for next update
         xPos--;
-        if (xPos <= -55) {  xPos = 7;   }   // Reset position
-           needsUpdate = false;
-           
-    } // end if      
-        
-}     // end void
-        
+        if (xPos <= -55)
+        {
+            xPos = 7;
+        } // Reset position
+        needsUpdate = false;
+
+    } // end if
+
+} // end void
+
 ////////////////////////////////////////////////////////////////
 
-void  msg999()
+void msg999()
 {
-   unsigned long currentMillis = millis();
-   
-   if (currentMillis - previousMillis >= SCROLL_DELAY) 
-         {
-              previousMillis = currentMillis;
-              needsUpdate = true;         //เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา          
-          }
-    
-    // Only update when needed   //เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา   
-    if (needsUpdate) 
-        {
+    unsigned long currentMillis = millis();
+
+    if (currentMillis - previousMillis >= SCROLL_DELAY)
+    {
+        previousMillis = currentMillis;
+        needsUpdate = true; // เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา
+    }
+
+    // Only update when needed   //เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา
+    if (needsUpdate)
+    {
         // Check switches first
-        if (sw1() == 0 || sw2() == 0)    // ตรวจสอบสวิตช์ในแต่ละรอบของ loop
-            {                            
-                matrix.setRotation(0);
-                return;                  // ออกจาก loop ถ้ามีการกดสวิตช์  
-            }
-        
+        if (sw1() == 0 || sw2() == 0) // ตรวจสอบสวิตช์ในแต่ละรอบของ loop
+        {
+            matrix.setRotation(0);
+            return; // ออกจาก loop ถ้ามีการกดสวิตช์
+        }
+
         // Setup matrix
         matrix.setTextSize(1);
         matrix.setTextWrap(false);
         matrix.setTextColor(LED_ON);
         matrix.setRotation(1);
-        
+
         // Clear and draw
         matrix.clear();
-        matrix.setCursor(xPos, 0);        // matrix.setCursor(0,0); ==> ไม่วิ่ง
-        matrix.print("9TL_");           // ข้อความที่ต้องการให้วิ่ง
+        matrix.setCursor(xPos, 0); // matrix.setCursor(0,0); ==> ไม่วิ่ง
+        matrix.print("9TL_");      // ข้อความที่ต้องการให้วิ่ง
         matrix.writeDisplay();
-        
+
         // Move position for next update
         xPos--;
-        if (xPos <= -55) {  xPos = 7;   }   // Reset position
-           needsUpdate = false;
-           
-    } // end if      
-        
-}     // end void
-        
+        if (xPos <= -55)
+        {
+            xPos = 7;
+        } // Reset position
+        needsUpdate = false;
+
+    } // end if
+
+} // end void
+
 ////////////////////////////////////////////////////////////////
 
-void  msg10()
+void msg10()
 {
-   unsigned long currentMillis = millis();
-   
-   if (currentMillis - previousMillis >= SCROLL_DELAY) 
-         {
-              previousMillis = currentMillis;
-              needsUpdate = true;         //เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา          
-          }
-    
-    // Only update when needed   //เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา   
-    if (needsUpdate) 
-        {
+    unsigned long currentMillis = millis();
+
+    if (currentMillis - previousMillis >= SCROLL_DELAY)
+    {
+        previousMillis = currentMillis;
+        needsUpdate = true; // เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา
+    }
+
+    // Only update when needed   //เพื่อควบคุมการอัพเดทเฉพาะเมื่อถึงเวลา
+    if (needsUpdate)
+    {
         // Check switches first
-        if (sw1() == 0 || sw2() == 0)    // ตรวจสอบสวิตช์ในแต่ละรอบของ loop
-            {                            
-                matrix.setRotation(0);
-                return;                  // ออกจาก loop ถ้ามีการกดสวิตช์  
-            }
-        
+        if (sw1() == 0 || sw2() == 0) // ตรวจสอบสวิตช์ในแต่ละรอบของ loop
+        {
+            matrix.setRotation(0);
+            return; // ออกจาก loop ถ้ามีการกดสวิตช์
+        }
+
         // Setup matrix
         matrix.setTextSize(1);
         matrix.setTextWrap(false);
         matrix.setTextColor(LED_ON);
         matrix.setRotation(1);
-        
+
         // Clear and draw
         matrix.clear();
-        matrix.setCursor(xPos, 0);        // matrix.setCursor(0,0); ==> ไม่วิ่ง
-        matrix.print("10Pro5");           // ข้อความที่ต้องการให้วิ่ง
+        matrix.setCursor(xPos, 0); // matrix.setCursor(0,0); ==> ไม่วิ่ง
+        matrix.print("10Pro5");    // ข้อความที่ต้องการให้วิ่ง
         matrix.writeDisplay();
-        
+
         // Move position for next update
         xPos--;
-        if (xPos <= -55) {  xPos = 7;   }   // Reset position
-           needsUpdate = false;
-           
-    } // end if      
-        
-}     // end void
-        
+        if (xPos <= -55)
+        {
+            xPos = 7;
+        } // Reset position
+        needsUpdate = false;
+
+    } // end if
+
+} // end void
+
 ////////////////////////////////////////////////////////////////
 
-void  msg_MENU()
+void msg_MENU()
 {
-        matrix.setTextSize(1);
-  matrix.setTextWrap(false);  // we dont want text to wrap so it scrolls nicely
-  matrix.setTextColor(LED_ON);
-  matrix.setRotation(1);
-  for (int8_t x=7; x>=-55; x--) {   // ทำให้ข้อความวิ่ง   (int8_t x=7; x>=-36; x--)
-    matrix.clear();
-    matrix.setCursor(x,0);        // matrix.setCursor(0,0); ==> ไม่วิ่ง
-    matrix.print("MENU");           // ข้อความที่ต้องการให้วิ่ง
-    matrix.writeDisplay();
-    delay(40);
-  }
-  matrix.setRotation(0);
-
+    matrix.setTextSize(1);
+    matrix.setTextWrap(false); // we dont want text to wrap so it scrolls nicely
+    matrix.setTextColor(LED_ON);
+    matrix.setRotation(1);
+    for (int8_t x = 7; x >= -55; x--)
+    { // ทำให้ข้อความวิ่ง   (int8_t x=7; x>=-36; x--)
+        matrix.clear();
+        matrix.setCursor(x, 0); // matrix.setCursor(0,0); ==> ไม่วิ่ง
+        matrix.print("MENU");   // ข้อความที่ต้องการให้วิ่ง
+        matrix.writeDisplay();
+        delay(40);
+    }
+    matrix.setRotation(0);
 }
 
 ////////////////////////////////////////////////////////////////
 
-void  readport_matrix()
+void readport_matrix()
 {
-    while(1){
+    while (1)
+    {
         readport();
-            
-       while ( sw1() == 0) { for (int x=1; x<=3; x++){    
-       Serial.println("P1= " + String(port1)+"  "+"P2= " + String(port2)+"  "+"P3= " + String(port3)+"  " );
-       msg2();
-       delay(50);
-                } //end for
-          }//end while
-          
-     while ( sw2() == 0) { for (int x=1; x <=3; x++){   //(int x=1; x >=1; x++)
-          Serial.println("P3= " + String(port3)+"  "+"P4= " + String(port4) );
-       msg3();
-       delay(50);
-             } //end for
-           }//end while
 
-          
-    } //end while1
+        while (sw1() == 0)
+        {
+            for (int x = 1; x <= 3; x++)
+            {
+                Serial.println("P1= " + String(port1) + "  " + "P2= " + String(port2) + "  " + "P3= " + String(port3) + "  ");
+                msg2();
+                delay(50);
+            } // end for
+        } // end while
+
+        while (sw2() == 0)
+        {
+            for (int x = 1; x <= 3; x++)
+            { //(int x=1; x >=1; x++)
+                Serial.println("P3= " + String(port3) + "  " + "P4= " + String(port4));
+                msg3();
+                delay(50);
+            } // end for
+        } // end while
+
+    } // end while1
 }
 
 //////////////////////////////////////////////////////////////
