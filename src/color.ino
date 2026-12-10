@@ -78,7 +78,7 @@ void color_green()
             delay(50);           // รอเวลาเพื่อรับคำสั่งถัดไป
             break;
         }
-        runHeadingPID(40); // Faster straight approach speed.
+        runHeadingPID(60); // Faster straight approach speed.
 
     } // end  while
 
@@ -114,7 +114,7 @@ void color_red()
             delay(50);           // รอเวลาเพื่อรับคำสั่งถัดไป
             break;
         }
-        runHeadingPID(50);
+        runHeadingPID(60);
 
     } // end  while
 
@@ -149,7 +149,7 @@ void color_yellow()
             delay(50);           // รอเวลาเพื่อรับคำสั่งถัดไป
             break;
         }
-        runHeadingPID(38);
+        runHeadingPID(60);
 
     } // end  while
 
@@ -185,7 +185,7 @@ void color_blue()
             delay(30);           // รอเวลาเพื่อรับคำสั่งถัดไป
             break;
         }
-        runHeadingPID(42);
+        runHeadingPID(60);
 
     } // end  while
 

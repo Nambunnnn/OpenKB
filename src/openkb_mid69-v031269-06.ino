@@ -361,7 +361,7 @@ void linestop()
   left_wheel_pulse_count = 0;
   right_wheel_pulse_count = 0;
   resetHeadingPID(mpu.getAngleZ());
-  const int LINE_APPROACH_SPEED = 50;
+  const int LINE_APPROACH_SPEED = 60;
   uint8_t blackSampleHistory = 0;
 
   do
@@ -382,7 +382,7 @@ void linestop()
   ikb.motor(2, 2, 30); // หยุดลุย    runfd(-60,-51);
   delay(80);          // รอเวลาเพื่อรับคำสั่งถัดไป
 
-  goback_encoder(123); // ถอย หมุนครึ่งรอบล้อ  //45   goback_encoder(75);
+  goback_encoder(85); // ถอย หมุนครึ่งรอบล้อ  //45   goback_encoder(75);
 
   // หยุดการทำงานหลังจากออกจากลูป
 
