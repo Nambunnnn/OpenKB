@@ -296,8 +296,32 @@ void runForwardPIDForMs(int speed, unsigned long durationMs)
   ao();
 }
 
+void left_turn(){
+  turnEncoderLeft(90);
+}
+void right_turn(){
+  turnEncoderRight(90);
+}
+
 void mainProgram()
 {
-  runForwardPIDForMs(25,1000);
+  //runForwardPIDForMs(25,1000);
   linestop();
+  ao();
+  turnEncoderRight(90);
+  ao();
+  linestop();
+  ao();
+  turnEncoderRight(90);
+  ao();
+  linestop();
+  ao();
+  turnEncoderRight(90);
+  ao();
+  linestop();
+  ao();
+  turnEncoderLeft(90);
+  ao();
+  color_green();
+  ao();
 }

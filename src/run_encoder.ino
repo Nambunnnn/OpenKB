@@ -4,81 +4,99 @@ struct HeadingPIDState
 {
   float targetYaw;
   float integral;
-  float previousError;
-  float filteredDerivative;
+  float filteredGyro;
   float currentBaseSpeed;
   float currentCorrection;
-  unsigned long previousTime;
+  unsigned long previousTimeUs;
 };
 
-static HeadingPIDState headingPID = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0};
+static HeadingPIDState headingPID = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0};
 
 void resetHeadingPID(float targetYaw)
 {
   headingPID.targetYaw = targetYaw;
   headingPID.integral = 0.0f;
-  headingPID.previousError = 0.0f;
-  headingPID.filteredDerivative = 0.0f;
+  headingPID.filteredGyro = 0.0f;
   headingPID.currentBaseSpeed = 0.0f;
   headingPID.currentCorrection = 0.0f;
-  headingPID.previousTime = millis();
+  headingPID.previousTimeUs = micros();
 }
 
 void runHeadingPID(int baseSpeed)
 {
-  const float KP = 1.3f;
-  const float KI = 0.0f;
-  const float KD = 0.08f;
+  const float KP = 4.5f;
+  const float KI = 1.0f;
+  const float KD = 0.0f;
+
   const float MAX_CORRECTION = 30.0f;
+  const float CORRECTION_SPEED_RATIO = 0.35f;
+  const float INTEGRAL_LIMIT = 8.0f;
+  const float INTEGRAL_ZONE = 8.0f;
+  const float INTEGRAL_MIN_SPEED = 15.0f;
+  const float DEADBAND = 0.3f;
+  const float ACCEL_LIMIT = 70.0f;
+  const float GYRO_FILTER = 0.4f;
+  const unsigned long LOOP_US = 10000UL;
 
   mpu.update();
-  const unsigned long now = millis();
-  float dt = (now - headingPID.previousTime) / 1000.0f;
-  if (dt < 0.01f)
-    dt = 0.01f;
-  headingPID.previousTime = now;
 
-  // Limit acceleration to reduce wheel lift when starting or speeding up.
+  const unsigned long nowUs = micros();
+  if (nowUs - headingPID.previousTimeUs < LOOP_US)
+    return;
+
+  float dt = (nowUs - headingPID.previousTimeUs) / 1000000.0f;
+  headingPID.previousTimeUs = nowUs;
+  dt = constrain(dt, 0.005f, 0.05f);
+
   const float requestedSpeed = (float)baseSpeed;
-  const float maxSpeedChange = 70.0f * dt; // acceleration limit in motor power points per second
-  if (fabsf(requestedSpeed) > fabsf(headingPID.currentBaseSpeed) &&
-      (requestedSpeed == 0.0f || headingPID.currentBaseSpeed == 0.0f ||
-       ((requestedSpeed > 0.0f) == (headingPID.currentBaseSpeed > 0.0f))))
-  {
-    const float difference = requestedSpeed - headingPID.currentBaseSpeed;
-    headingPID.currentBaseSpeed += constrain(difference, -maxSpeedChange, maxSpeedChange);
-  }
-  else
+  const bool sameSign = (requestedSpeed > 0.0f && headingPID.currentBaseSpeed > 0.0f) ||
+                        (requestedSpeed < 0.0f && headingPID.currentBaseSpeed < 0.0f);
+  if (sameSign && fabsf(requestedSpeed) <= fabsf(headingPID.currentBaseSpeed))
   {
     headingPID.currentBaseSpeed = requestedSpeed;
   }
+  else
+  {
+    const float maxSpeedChange = ACCEL_LIMIT * dt;
+    headingPID.currentBaseSpeed += constrain(requestedSpeed - headingPID.currentBaseSpeed, -maxSpeedChange, maxSpeedChange);
+  }
 
   float error = headingPID.targetYaw - mpu.getAngleZ();
-  if (fabsf(error) < 0.4f)
+  if (error > DEADBAND)
+    error -= DEADBAND;
+  else if (error < -DEADBAND)
+    error += DEADBAND;
+  else
     error = 0.0f;
-  headingPID.integral += error * dt;
-  headingPID.integral = constrain(headingPID.integral, -10.0f, 10.0f);
 
-  const float derivative = (error - headingPID.previousError) / dt;
-  headingPID.filteredDerivative = 0.8f * headingPID.filteredDerivative + 0.2f * derivative;
-  headingPID.previousError = error;
+  headingPID.filteredGyro += GYRO_FILTER * (mpu.getGyroZ() - headingPID.filteredGyro);
 
-  // Never let steering correction reverse one wheel during a straight run.
-  const float correctionLimit = min(MAX_CORRECTION, fabsf(headingPID.currentBaseSpeed) * 0.35f);
-  float targetCorrection = KP * error + KI * headingPID.integral + KD * headingPID.filteredDerivative;
-  targetCorrection = constrain(targetCorrection, -correctionLimit, correctionLimit);
+  const float correctionLimit = fminf(MAX_CORRECTION, fabsf(headingPID.currentBaseSpeed) * CORRECTION_SPEED_RATIO);
 
-  // Smooth steering changes to reduce left-right oscillation.
-  const float maxCorrectionChange = 100.0f * dt;
-  const float correctionChange = targetCorrection - headingPID.currentCorrection;
-  headingPID.currentCorrection += constrain(correctionChange, -maxCorrectionChange, maxCorrectionChange);
-  headingPID.currentCorrection = constrain(headingPID.currentCorrection, -correctionLimit, correctionLimit);
+  const float pTerm = KP * error;
+  const float dTerm = KD * headingPID.filteredGyro;
+
+  if (fabsf(error) < INTEGRAL_ZONE && fabsf(headingPID.currentBaseSpeed) > INTEGRAL_MIN_SPEED)
+  {
+    const float unsaturated = pTerm + headingPID.integral + dTerm;
+    const bool saturatedSameWay = fabsf(unsaturated) >= correctionLimit && (unsaturated * error) > 0.0f;
+    if (!saturatedSameWay)
+    {
+      headingPID.integral += KI * error * dt;
+      headingPID.integral = constrain(headingPID.integral, -INTEGRAL_LIMIT, INTEGRAL_LIMIT);
+    }
+  }
+  else if (error == 0.0f)
+  {
+    headingPID.integral *= 0.98f;
+  }
+
+  headingPID.currentCorrection = constrain(pTerm + headingPID.integral + dTerm, -correctionLimit, correctionLimit);
 
   const float direction = (headingPID.currentBaseSpeed < 0) ? -1.0f : 1.0f;
-  const int rightSpeed = (int)constrain(headingPID.currentBaseSpeed + direction * headingPID.currentCorrection, -100.0f, 100.0f);
-  const int leftSpeed = (int)constrain(headingPID.currentBaseSpeed - direction * headingPID.currentCorrection, -100.0f, 100.0f);
+  const int rightSpeed = (int)lroundf(constrain(headingPID.currentBaseSpeed - direction * headingPID.currentCorrection, -100.0f, 100.0f));
+  const int leftSpeed = (int)lroundf(constrain(headingPID.currentBaseSpeed + direction * headingPID.currentCorrection, -100.0f, 100.0f));
   runfd(rightSpeed, leftSpeed);
-  delay(10);
 }
 
 void runblock_encoder()
@@ -449,43 +467,84 @@ void run_encoder_ranad(int speed_con, int wheel_count) // สำหรับ ถ
 }
 ////////////////////////////////////////////////////////////////////
 
-void RR_encoder() // เลี้ยขวา  90 องศา ใช้เอนโค้ดเดอร์
-{
-  ao();
+// Measured calibration: 70 counts produced about 45 degrees, so scale it to 90.
+// 140 counts is about 0.49 wheel revolutions using the 286-count wheel calibration.
+const float ENCODER_COUNTS_AT_MEASURED_ANGLE = 70.0f;
+const float MEASURED_TURN_ANGLE_DEGREES = 45.0f;
+const float ENCODER_COUNTS_PER_90_DEGREE_TURN =
+    ENCODER_COUNTS_AT_MEASURED_ANGLE * 90.0f / MEASURED_TURN_ANGLE_DEGREES;
 
+void turnEncoderDegrees(int degrees, bool turnRight)
+{
+  const int targetCounts = (int)(abs(degrees) * ENCODER_COUNTS_PER_90_DEGREE_TURN / 90.0f + 0.5f);
+  if (targetCounts <= 0)
+  {
+    ao();
+    return;
+  }
+
+  ao();
+  noInterrupts();
   left_wheel_pulse_count = 0;
   right_wheel_pulse_count = 0;
+  interrupts();
 
-  do
+  const unsigned long turnStart = millis();
+  const unsigned long timeoutMs = (unsigned long)max(3000, targetCounts * 100);
+  long leftCount = 0;
+  long rightCount = 0;
+
+  while (millis() - turnStart < timeoutMs)
   {
-    ikb.motor(1, 1, 70); // 80 ขวา
-    ikb.motor(2, 2, 71); // 81 ซ้าย
-                         //  delay(220);//250
-  } while (right_wheel_pulse_count < 70); // ล้อหมุนถึง 100  จะหยุดหมุน  250 ** og value is 90
+    noInterrupts();
+    leftCount = left_wheel_pulse_count;
+    rightCount = right_wheel_pulse_count;
+    interrupts();
+
+    const long averageCount = (leftCount + rightCount) / 2;
+    const long remaining = targetCounts - averageCount;
+    if (remaining <= 0)
+      break;
+
+    // Start briskly and slow down over the last encoder pulses.
+    const int baseSpeed = (int)constrain((float)remaining * 1.4f, 18.0f, 60.0f);
+
+    // Keep both wheels close in pulse count so the pivot stays balanced.
+    const float balance = constrain((float)(leftCount - rightCount) * 0.35f, -12.0f, 12.0f);
+    const int rightSpeed = (int)constrain(baseSpeed + balance, 15.0f, 60.0f);
+    const int leftSpeed = (int)constrain(baseSpeed - balance, 15.0f, 60.0f);
+
+    if (turnRight)
+      runfd(rightSpeed, -leftSpeed);
+    else
+      runfd(-rightSpeed, leftSpeed);
+
+    delay(5);
+  }
 
   ao();
+}
 
-} // end RR_encoder
-
-///////////////////////////////////////////////////////////////
-
-void LL_encoder() // เลี้ยวซ้าย  90 องศา ใช้เอนโค้ดเดอร์
+void turnEncoderRight(int degrees)
 {
-  ao();
+  turnEncoderDegrees(degrees, true);
+}
 
-  left_wheel_pulse_count = 0;
-  right_wheel_pulse_count = 0;
+void turnEncoderLeft(int degrees)
+{
+  turnEncoderDegrees(degrees, false);
+}
 
-  do
-  {
-    ikb.motor(1, 2, 70); // 50
-    ikb.motor(2, 1, 71);
-    // delay(220);//250
-  } while (left_wheel_pulse_count < 70); // ล้อหมุนถึง 100  จะหยุดหมุน  **og value is 251
+// Keep the old function names working, now using both encoders and ramp-down.
+void RR_encoder()
+{
+  turnEncoderRight(90);
+}
 
-  ao();
-
-} // end LL_encoder
+void LL_encoder()
+{
+  turnEncoderLeft(90);
+}
 
 void RR2_encoder() // เลี้ยขวา  90 องศา ใช้เอนโค้ดเดอร์และเข็มทิศ   ***No Work
 {

@@ -250,14 +250,11 @@ void loop()
   }
   if ((sw1() == 0 || sw2() == 0) and (menu == 8))
   {
-    for (int x = 1; x <= 1; x++)
-    {
-      Line_R_backstop();
-    }
+    left_turn();
   }
   if ((sw1() == 0) && menu == 9)
   {
-    turncompass_LL(70);
+    right_turn();
   } // 640 ล้อยาง,  616
   // if  ((sw1() == 0 || (sw3() == 1) ) and(menu==9))   /*{for (int x=1; x<=1; x++)  */   { triggerFlag = false;  turncompass_LL(70);   }
   if ((sw1() == 0 || sw2() == 0) and (menu == 10))
@@ -381,7 +378,7 @@ void linestop()
   ikb.motor(2, 2, 30); // หยุดลุย    runfd(-60,-51);
   delay(100);          // รอเวลาเพื่อรับคำสั่งถัดไป
 
-  goback_encoder(50); // ถอย หมุนครึ่งรอบล้อ  //45   goback_encoder(75);
+  goback_encoder(75); // ถอย หมุนครึ่งรอบล้อ  //45   goback_encoder(75);
 
   // หยุดการทำงานหลังจากออกจากลูป
 

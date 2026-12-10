@@ -537,7 +537,7 @@ void msg888()
         // Clear and draw
         matrix.clear();
         matrix.setCursor(xPos, 0); // matrix.setCursor(0,0); ==> ไม่วิ่ง
-        matrix.print("8run en");   // ข้อความที่ต้องการให้วิ่ง
+        matrix.print("left turn");   // ข้อความที่ต้องการให้วิ่ง
         matrix.writeDisplay();
 
         // Move position for next update
@@ -583,7 +583,7 @@ void msg999()
         // Clear and draw
         matrix.clear();
         matrix.setCursor(xPos, 0); // matrix.setCursor(0,0); ==> ไม่วิ่ง
-        matrix.print("9TL_");      // ข้อความที่ต้องการให้วิ่ง
+        matrix.print("right turn");      // ข้อความที่ต้องการให้วิ่ง
         matrix.writeDisplay();
 
         // Move position for next update
