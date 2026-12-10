@@ -95,8 +95,8 @@ void runHeadingPID(int baseSpeed)
 
   // Keep the same yaw correction sign in reverse: differential wheel speed
   // still needs to create the same yaw direction while the chassis moves backward.
-  const int rightSpeed = (int)lroundf(constrain(headingPID.currentBaseSpeed - headingPID.currentCorrection, -50.0f, 50.0f));
-  const int leftSpeed = (int)lroundf(constrain(headingPID.currentBaseSpeed + headingPID.currentCorrection, -50.0f, 50.0f));
+  const int rightSpeed = (int)lroundf(constrain(headingPID.currentBaseSpeed - headingPID.currentCorrection, -65.0f, 65.0f));
+  const int leftSpeed = (int)lroundf(constrain(headingPID.currentBaseSpeed + headingPID.currentCorrection, -65.0f, 65.0f));
   runfd(rightSpeed, leftSpeed);
 }
 
@@ -147,7 +147,7 @@ void goback_encoder(int goback) // ถอยหลังโดยใช้อน
     if ((leftCount + rightCount) / 2 >= goback)
       break;
 
-    runHeadingPID(-50);
+    runHeadingPID(-60);
 
     if (millis() - lastLog >= 100)
     {
@@ -257,7 +257,7 @@ void run_encoder2(int wheel_count)
   do
   {
     readport();
-    runHeadingPID(50);
+    runHeadingPID(60);
     Serial.print("Pulse1:");
     Serial.println(left_wheel_pulse_count);
   } while ((right_wheel_pulse_count < wheel_count)); // ล้อหมุน  1  รอบ  = 120    &&  ( port1 > ref1 && port2 > ref2 )
@@ -542,12 +542,12 @@ void turnEncoderDegrees(int degrees, bool turnRight)
 
     // Keep strong pivot power, tapering as the gyro-measured angle approaches target.
     const float gyroRate = fabsf(mpu.getGyroZ());
-    const int baseSpeed = (int)constrain(remainingDegrees * 3.0f - gyroRate * 0.08f, 20.0f, 50.0f);
+    const int baseSpeed = (int)constrain(remainingDegrees * 3.0f - gyroRate * 0.08f, 24.0f, 70.0f);
 
     // Keep both wheels close in pulse count so the pivot stays balanced.
     const float balance = constrain((float)(leftCount - rightCount) * 0.35f, -8.0f, 8.0f);
-    const int rightSpeed = (int)constrain(baseSpeed + balance, 18.0f, 50.0f);
-    const int leftSpeed = (int)constrain(baseSpeed - balance, 18.0f, 50.0f);
+    const int rightSpeed = (int)constrain(baseSpeed + balance, 20.0f, 70.0f);
+    const int leftSpeed = (int)constrain(baseSpeed - balance, 20.0f, 70.0f);
 
     if (turnRight)
     {
