@@ -24,19 +24,18 @@ void resetHeadingPID(float targetYaw)
 
 void runHeadingPID(int baseSpeed)
 {
-  // Conservative heading gains to reduce steering swings during straight runs.
-  const float KP = 3.2f;
-  const float KI = 0.25f;
+  const float KP = 5.0f;
+  const float KI = 2.0f;
   const float KD = 0.0f;
 
-  const float MAX_CORRECTION = 32.0f;
-  const float CORRECTION_SPEED_RATIO = 0.25f;
-  const float INTEGRAL_LIMIT = 4.0f;
-  const float INTEGRAL_ZONE = 6.0f;
-  const float INTEGRAL_MIN_SPEED = 20.0f;
-  const float DEADBAND = 0.5f;
-  const float ACCEL_LIMIT = 50.0f;
-  const float GYRO_FILTER = 0.35f;
+  const float MAX_CORRECTION = 80.0f;
+  const float CORRECTION_SPEED_RATIO = 0.35f;
+  const float INTEGRAL_LIMIT = 8.0f;
+  const float INTEGRAL_ZONE = 8.0f;
+  const float INTEGRAL_MIN_SPEED = 15.0f;
+  const float DEADBAND = 0.3f;
+  const float ACCEL_LIMIT = 70.0f;
+  const float GYRO_FILTER = 0.4f;
   const unsigned long LOOP_US = 10000UL;
 
   const unsigned long nowUs = micros();
@@ -95,8 +94,8 @@ void runHeadingPID(int baseSpeed)
 
   // Keep the same yaw correction sign in reverse: differential wheel speed
   // still needs to create the same yaw direction while the chassis moves backward.
-  const int rightSpeed = (int)lroundf(constrain(headingPID.currentBaseSpeed - headingPID.currentCorrection, -100.0f, 100.0f));
-  const int leftSpeed = (int)lroundf(constrain(headingPID.currentBaseSpeed + headingPID.currentCorrection, -100.0f, 100.0f));
+  const int rightSpeed = (int)lroundf(constrain(headingPID.currentBaseSpeed - headingPID.currentCorrection, -55.0f, 55.0f));
+  const int leftSpeed = (int)lroundf(constrain(headingPID.currentBaseSpeed + headingPID.currentCorrection, -55.0f, 55.0f));
   runfd(rightSpeed, leftSpeed);
 }
 
@@ -147,7 +146,7 @@ void goback_encoder(int goback) // ถอยหลังโดยใช้อน
     if ((leftCount + rightCount) / 2 >= goback)
       break;
 
-    runHeadingPID(-65);
+    runHeadingPID(-55);
 
     if (millis() - lastLog >= 100)
     {
@@ -345,7 +344,7 @@ void run_encoder3(int speed_3, int wheel_count) // สำหรับ กำห�
 
         // 7. Active Brake (เบรกหนึบ)
         // สั่งมอเตอร์กลับทางแป๊บเดียวเพื่อให้หยุดทันที
-        runfd(-100, -100); // กระชากถอยหลังเต็มกำลัง
+        runfd(-55, -55); // braking pulse
         delay(50);         // แค่ 0.05 วินาที (ปรับตามน้ำหนักหุ่น)
         ikb.motor(1, 1, 0);
         ikb.motor(2, 1, 0);
@@ -428,16 +427,16 @@ void run_encoder_bridge(int wheel_count) ///  สำหรับขึ้นส�
     // runfd(50,51); //delay(2);
     if ((direct_degree >= 999) && (direct_degree <= 1001))
     {
-      runfd(70, 71);
+      runfd(55, 55);
     }
     // else if( direct_degree <= 1002  ) {runfd(50, 51);  }
     else if (direct_degree > 1001)
     {
-      runfd(75, 30);
+      runfd(55, 30);
     } // runfd(65, 51);    //direct_degree มากกว่า 1000  หุ่นเบนซ้าย
     else if (direct_degree < 999)
     {
-      runfd(30, 71);
+      runfd(30, 55);
     } // runfd(50, 65); //direct_degree มากกว่า 1000  หุ่นเบนขวา
 
     Serial.print("Pulse1:");
@@ -492,11 +491,10 @@ void run_encoder_ranad(int speed_con, int wheel_count) // สำหรับ ถ
 }
 ////////////////////////////////////////////////////////////////////
 
-// The latest robot test reached about 70-75 degrees at 140 counts. Scaling
-// from the 72.5-degree midpoint gives about 174 counts for a 90-degree turn.
+// After the 174-count setting overshot 90 degrees, trim the target slightly.
 // Keep separate values so left/right can be calibrated independently later.
-const float RIGHT_COUNTS_PER_90_DEGREE_TURN = 174.0f;
-const float LEFT_COUNTS_PER_90_DEGREE_TURN = 174.0f;
+const float RIGHT_COUNTS_PER_90_DEGREE_TURN = 165.0f;
+const float LEFT_COUNTS_PER_90_DEGREE_TURN = 165.0f;
 
 void turnEncoderDegrees(int degrees, bool turnRight)
 {
@@ -532,12 +530,12 @@ void turnEncoderDegrees(int degrees, bool turnRight)
       break;
 
     // Keep enough motor power to complete the pivot, while tapering near the target.
-    const int baseSpeed = (int)constrain((float)remaining * 0.9f, 24.0f, 70.0f);
+    const int baseSpeed = (int)constrain((float)remaining * 0.9f, 24.0f, 55.0f);
 
     // Keep both wheels close in pulse count so the pivot stays balanced.
     const float balance = constrain((float)(leftCount - rightCount) * 0.35f, -8.0f, 8.0f);
-    const int rightSpeed = (int)constrain(baseSpeed + balance, 20.0f, 70.0f);
-    const int leftSpeed = (int)constrain(baseSpeed - balance, 20.0f, 70.0f);
+    const int rightSpeed = (int)constrain(baseSpeed + balance, 20.0f, 55.0f);
+    const int leftSpeed = (int)constrain(baseSpeed - balance, 20.0f, 55.0f);
 
     if (turnRight)
       runfd(rightSpeed, -leftSpeed);

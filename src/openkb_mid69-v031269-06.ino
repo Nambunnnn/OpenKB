@@ -361,7 +361,7 @@ void linestop()
   left_wheel_pulse_count = 0;
   right_wheel_pulse_count = 0;
   resetHeadingPID(mpu.getAngleZ());
-  const int LINE_APPROACH_SPEED = 65;
+  const int LINE_APPROACH_SPEED = 55;
   uint8_t blackSampleHistory = 0;
 
   do
@@ -382,7 +382,7 @@ void linestop()
   ikb.motor(2, 2, 30); // หยุดลุย    runfd(-60,-51);
   delay(100);          // รอเวลาเพื่อรับคำสั่งถัดไป
 
-  goback_encoder(85); // ถอย หมุนครึ่งรอบล้อ  //45   goback_encoder(75);
+  goback_encoder(143); // ถอย หมุนครึ่งรอบล้อ  //45   goback_encoder(75);
 
   // หยุดการทำงานหลังจากออกจากลูป
 
@@ -423,7 +423,7 @@ void testtime(int time_act)
 
 void runMotorSigned(int motor, int speed)
 {
-  speed = constrain(speed, -100, 100);
+  speed = constrain(speed, -55, 55);
   const int direction = (speed < 0) ? 2 : 1;
   ikb.motor(motor, direction, abs(speed));
 }
@@ -450,8 +450,8 @@ void LL_bigfoot() // เลี้ยวซ้าย   90 องศา
 {
 
   ao();
-  ikb.motor(1, 2, 100);
-  ikb.motor(2, 1, 100);
+  ikb.motor(1, 2, 55);
+  ikb.motor(2, 1, 55);
   delay(500); //(210)
   ao();
 }
@@ -470,13 +470,15 @@ void RR() // เลี้ยวซ้าย   90 องศา
 void black_stop() /////วิ่งถอยหลัง เจอเส้นดำจะหยุด และตั้งลำ
 {
   ao();
+  mpu.update();
+  resetHeadingPID(mpu.getAngleZ());
   while (1)
   {
     readport();
     if ((port3 > ref3) && (port4 > ref4))
     {
-      ikb.motor(1, 2, 26);
-      ikb.motor(2, 2, 30);
+      // Reverse at speed 60 while the heading PID keeps the robot straight.
+      runHeadingPID(-60);
     } // ถอยตรง
 
     else if ((port3 < ref3) && (port4 < ref4)) // เจอ ดำๆ  หยุด

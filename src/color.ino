@@ -22,7 +22,7 @@ void black_Line(int action)
             break;
         }
         // Keep heading PID active even while only one sensor sees black.
-        runHeadingPID(46); // Average of the former 45/47 straight speeds.
+        runHeadingPID(55); // Faster straight approach speed.
 
     } // end  while
 
@@ -78,7 +78,7 @@ void color_green()
             delay(50);           // รอเวลาเพื่อรับคำสั่งถัดไป
             break;
         }
-        runHeadingPID(32); // Average of the former 30/33 straight speeds.
+        runHeadingPID(40); // Faster straight approach speed.
 
     } // end  while
 
@@ -114,7 +114,7 @@ void color_red()
             delay(50);           // รอเวลาเพื่อรับคำสั่งถัดไป
             break;
         }
-        runHeadingPID(55); // Average of the former 30/33 straight speeds.
+        runHeadingPID(60); // Faster straight approach speed.
 
     } // end  while
 
@@ -149,7 +149,7 @@ void color_yellow()
             delay(50);           // รอเวลาเพื่อรับคำสั่งถัดไป
             break;
         }
-        runHeadingPID(30);
+        runHeadingPID(38);
 
     } // end  while
 
@@ -185,7 +185,7 @@ void color_blue()
             delay(30);           // รอเวลาเพื่อรับคำสั่งถัดไป
             break;
         }
-        runHeadingPID(35);
+        runHeadingPID(42);
 
     } // end  while
 

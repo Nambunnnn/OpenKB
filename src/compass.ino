@@ -58,11 +58,11 @@ void runcompass(int wheel_pulse) //  Ok  good วิ่งตรงโดยใ�
     // else if( direct_degree <= 1002  ) {runfd(50, 51);  }
     else if (direct_degree > 1001)
     {
-      runfd(65, 0);
+      runfd(55, 0);
     } // runfd(65, 51);    //direct_degree มากกว่า 1000  หุ่นเบนซ้าย
     else if (direct_degree < 999)
     {
-      runfd(0, 65);
+      runfd(0, 55);
     } // runfd(50, 65); //direct_degree มากกว่า 1000  หุ่นเบนขวา
 
     else if (left_wheel_pulse_count || right_wheel_pulse_count > wheel_pulse)
@@ -164,8 +164,8 @@ void turncompass_RR(float targetAngle) //  void turncompass_RR(int turndegree)
     currentTurned = mpu.getAngleZ() - initialAngle;
 
     const float error = target - fabsf(currentTurned);
-    const int approachSpeed = (int)constrain(error * 2.0f, 18.0f, 70.0f);
-    const int rampSpeed = min(70, 30 + (int)((millis() - turnStart) / 25));
+    const int approachSpeed = (int)constrain(error * 2.0f, 18.0f, 55.0f);
+    const int rampSpeed = min(55, 30 + (int)((millis() - turnStart) / 25));
     const int speed = min(approachSpeed, rampSpeed);
 
     if (targetAngle > 0)
@@ -256,8 +256,8 @@ void turncompass_LL(float targetAngle) //   Ok  good   เลี้ยวซ้�
     currentAngle = mpu.getAngleZ() - startAngle;
 
     const float error = target - fabsf(currentAngle);
-    const int approachSpeed = (int)constrain(error * 2.0f, 18.0f, 70.0f);
-    const int rampSpeed = min(70, 30 + (int)((millis() - turnStart) / 25));
+    const int approachSpeed = (int)constrain(error * 2.0f, 18.0f, 55.0f);
+    const int rampSpeed = min(55, 30 + (int)((millis() - turnStart) / 25));
     const int speed = min(approachSpeed, rampSpeed);
 
     if (targetAngle > 0)
