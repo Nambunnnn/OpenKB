@@ -24,8 +24,8 @@ void resetHeadingPID(float targetYaw)
 
 void runHeadingPID(int baseSpeed)
 {
-  const float KP = 5.0f;
-  const float KI = 2.0f;
+  const float KP = 4.5f;
+  const float KI = 1.0f;
   const float KD = 0.0f;
 
   const float MAX_CORRECTION = 80.0f;
@@ -498,8 +498,9 @@ const float LEFT_COUNTS_PER_90_DEGREE_TURN = 165.0f;
 
 void turnEncoderDegrees(int degrees, bool turnRight)
 {
+  const float targetDegrees = (float)abs(degrees);
   const float countsPer90Degrees = turnRight ? RIGHT_COUNTS_PER_90_DEGREE_TURN : LEFT_COUNTS_PER_90_DEGREE_TURN;
-  const int targetCounts = (int)(abs(degrees) * countsPer90Degrees / 90.0f + 0.5f);
+  const int targetCounts = (int)(targetDegrees * countsPer90Degrees / 90.0f + 0.5f);
   if (targetCounts <= 0)
   {
     ao();
@@ -507,6 +508,9 @@ void turnEncoderDegrees(int degrees, bool turnRight)
   }
 
   ao();
+  mpu.update();
+  const float startingYaw = mpu.getAngleZ();
+
   noInterrupts();
   left_wheel_pulse_count = 0;
   right_wheel_pulse_count = 0;
@@ -514,33 +518,46 @@ void turnEncoderDegrees(int degrees, bool turnRight)
 
   const unsigned long turnStart = millis();
   const unsigned long timeoutMs = (unsigned long)max(3000, targetCounts * 100);
+  const long encoderSafetyLimit = targetCounts + targetCounts / 2;
   long leftCount = 0;
   long rightCount = 0;
 
   while (millis() - turnStart < timeoutMs)
   {
+    // The gyro measures each turn relative to its own start, so small encoder
+    // slip does not accumulate into larger errors across repeated turns.
+    mpu.update();
+
     noInterrupts();
     leftCount = left_wheel_pulse_count;
     rightCount = right_wheel_pulse_count;
     interrupts();
 
     const long averageCount = (leftCount + rightCount) / 2;
-    const long remaining = targetCounts - averageCount;
-    if (remaining <= 0)
+    const float turnedDegrees = fabsf(mpu.getAngleZ() - startingYaw);
+    const float remainingDegrees = targetDegrees - turnedDegrees;
+    if (remainingDegrees <= 0.5f || averageCount >= encoderSafetyLimit)
       break;
 
-    // Keep enough motor power to complete the pivot, while tapering near the target.
-    const int baseSpeed = (int)constrain((float)remaining * 0.9f, 24.0f, 55.0f);
+    // Keep strong pivot power, tapering as the gyro-measured angle approaches target.
+    const float gyroRate = fabsf(mpu.getGyroZ());
+    const int baseSpeed = (int)constrain(remainingDegrees * 3.0f - gyroRate * 0.08f, 24.0f, 70.0f);
 
     // Keep both wheels close in pulse count so the pivot stays balanced.
     const float balance = constrain((float)(leftCount - rightCount) * 0.35f, -8.0f, 8.0f);
-    const int rightSpeed = (int)constrain(baseSpeed + balance, 20.0f, 55.0f);
-    const int leftSpeed = (int)constrain(baseSpeed - balance, 20.0f, 55.0f);
+    const int rightSpeed = (int)constrain(baseSpeed + balance, 20.0f, 70.0f);
+    const int leftSpeed = (int)constrain(baseSpeed - balance, 20.0f, 70.0f);
 
     if (turnRight)
-      runfd(rightSpeed, -leftSpeed);
+    {
+      ikb.motor(1, 1, rightSpeed);
+      ikb.motor(2, 2, leftSpeed);
+    }
     else
-      runfd(-rightSpeed, leftSpeed);
+    {
+      ikb.motor(1, 2, rightSpeed);
+      ikb.motor(2, 1, leftSpeed);
+    }
 
     delay(5);
   }

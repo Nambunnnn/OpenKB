@@ -327,12 +327,12 @@ void runForwardPIDForEncoderCounts(int speed, long targetEncoderCounts)
 }
 
 void left_turn(){
-  turnEncoderLeft(85);
+  turnEncoderLeft(90);
   ao();
   //delay(300);
 }
 void right_turn(){
-  turnEncoderRight(85);
+  turnEncoderRight(90);
   ao();
   //delay(300);
 }
