@@ -320,19 +320,26 @@ void runForwardPIDForEncoderCounts(int speed, long targetEncoderCounts)
     // Ease off as the encoder target approaches to reduce stopping overshoot.
     const int minimumApproachSpeed = (speed < 18) ? speed : 18;
     const int approachSpeed = (int)constrain(countsRemaining, (long)minimumApproachSpeed, (long)speed);
-    runHeadingPID(approachSpeed);
+    if (targetEncoderCounts > targetEncoderCounts / 1.5)
+    {
+      runHeadingPID(approachSpeed / 1.5);
+    }
+    else
+    {
+      runHeadingPID(approachSpeed);
+    };
   }
 
   ao();
 }
 
 void left_turn(){
-  turnEncoderLeft(90);
+  turnEncoderLeft(100);
   //ao();
   //delay(300);
 }
 void right_turn(){
-  turnEncoderRight(90);
+  turnEncoderRight(100);
   //ao();
   //delay(300);
 }
