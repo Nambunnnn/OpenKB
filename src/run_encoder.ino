@@ -26,7 +26,7 @@ void resetHeadingPID(float targetYaw)
 
 void runHeadingPID(int baseSpeed)
 {
-  const float KP = 2.0f;
+  const float KP = 1.3f;
   const float KI = 0.0f;
   const float KD = 0.08f;
   const float MAX_CORRECTION = 30.0f;
@@ -54,7 +54,7 @@ void runHeadingPID(int baseSpeed)
   }
 
   float error = headingPID.targetYaw - mpu.getAngleZ();
-  if (fabsf(error) < 0.2f)
+  if (fabsf(error) < 0.4f)
     error = 0.0f;
   headingPID.integral += error * dt;
   headingPID.integral = constrain(headingPID.integral, -10.0f, 10.0f);
@@ -63,13 +63,16 @@ void runHeadingPID(int baseSpeed)
   headingPID.filteredDerivative = 0.8f * headingPID.filteredDerivative + 0.2f * derivative;
   headingPID.previousError = error;
 
+  // Never let steering correction reverse one wheel during a straight run.
+  const float correctionLimit = min(MAX_CORRECTION, fabsf(headingPID.currentBaseSpeed) * 0.35f);
   float targetCorrection = KP * error + KI * headingPID.integral + KD * headingPID.filteredDerivative;
-  targetCorrection = constrain(targetCorrection, -MAX_CORRECTION, MAX_CORRECTION);
+  targetCorrection = constrain(targetCorrection, -correctionLimit, correctionLimit);
 
   // Smooth steering changes to reduce left-right oscillation.
   const float maxCorrectionChange = 100.0f * dt;
   const float correctionChange = targetCorrection - headingPID.currentCorrection;
   headingPID.currentCorrection += constrain(correctionChange, -maxCorrectionChange, maxCorrectionChange);
+  headingPID.currentCorrection = constrain(headingPID.currentCorrection, -correctionLimit, correctionLimit);
 
   const float direction = (headingPID.currentBaseSpeed < 0) ? -1.0f : 1.0f;
   const int rightSpeed = (int)constrain(headingPID.currentBaseSpeed + direction * headingPID.currentCorrection, -100.0f, 100.0f);

@@ -298,18 +298,6 @@ void runForwardPIDForMs(int speed, unsigned long durationMs)
 
 void mainProgram()
 {
-  runForwardPIDForMs(45, 1000);
+  runForwardPIDForMs(25,1000);
   linestop();
-  turncompass_RR(70);
-  linestop();
-  turncompass_RR(70);
-  linestop();
-  turncompass_RR(70);
-  linestop();
-  turncompass_LL(70);
-  color_green();
-  ao();
-  goback_encoder(ENCODER_COUNTS_PER_WHEEL_LAP);
-  turncompass_LL(70);
-  ao();
 }
