@@ -445,7 +445,7 @@ void msg666()
         // Clear and draw
         matrix.clear();
         matrix.setCursor(xPos, 0); // matrix.setCursor(0,0); ==> ไม่วิ่ง
-        matrix.print("6BST");      // ข้อความที่ต้องการให้วิ่ง
+        matrix.print("Encoder Run");      // ข้อความที่ต้องการให้วิ่ง
         matrix.writeDisplay();
 
         // Move position for next update
@@ -491,7 +491,7 @@ void msg777()
         // Clear and draw
         matrix.clear();
         matrix.setCursor(xPos, 0); // matrix.setCursor(0,0); ==> ไม่วิ่ง
-        matrix.print("7Testcom");  // ข้อความที่ต้องการให้วิ่ง
+        matrix.print("PID test");  // ข้อความที่ต้องการให้วิ่ง
         matrix.writeDisplay();
 
         // Move position for next update

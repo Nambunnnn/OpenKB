@@ -238,14 +238,14 @@ void loop()
   {
     for (int x = 1; x <= 1; x++)
     {
-      black_stop();
+      encoderRun();
     }
   } // ถ้า x<= 1 จะทำงานเพียง  1  รอบ
   if ((sw1() == 0 || sw2() == 0) and (menu == 7))
   {
     for (int x = 1; x <= 1; x++)
     {
-      testcompass();
+      linestop();
     }
   }
   if ((sw1() == 0 || sw2() == 0) and (menu == 8))
@@ -353,32 +353,36 @@ void left_wheel_pulse()
 ////////////////////////////////////////////////
 void linestop()
 {             // หยุดเมิ้อเจอเส้น ดำ ด้านหน้า
-  readport(); // อ่านค่าจากพอร์ต
+  // Only sample the front line sensors here. The rear sensors are not used
+  // for this stop and add extra work to every high-speed detection cycle.
+  port1 = ikb.analogRead(0);
+  port2 = ikb.analogRead(1);
   mpu.update();
   left_wheel_pulse_count = 0;
   right_wheel_pulse_count = 0;
   resetHeadingPID(mpu.getAngleZ());
-  int blackStableCount = 0;
+  const int LINE_APPROACH_SPEED = 65;
+  uint8_t blackSampleHistory = 0;
 
   do
   {
-    readport(); // อ่านค่าจากพอร์ต
-    runHeadingPID(45);
+    port1 = ikb.analogRead(0);
+    port2 = ikb.analogRead(1);
+    runHeadingPID(LINE_APPROACH_SPEED);
 
-    if (port1 < ref1 && port2 < ref2)
-      blackStableCount++;
-    else
-      blackStableCount = 0;
-
-    // Serial.print("Pulse1:");
-    // Serial.println(left_wheel_pulse_count);
-  } while (blackStableCount < 3); // both front sensors must see black steadily
+    // Keep a three-sample window and accept two black readings. This filters
+    // one noisy sample while reacting sooner than three consecutive readings.
+    const bool blackDetected = (port1 < ref1) || (port2 < ref2);
+    blackSampleHistory = ((blackSampleHistory << 1) | (blackDetected ? 1U : 0U)) & 0x07U;
+  } while (((blackSampleHistory & 0x01U) +
+            ((blackSampleHistory >> 1) & 0x01U) +
+            ((blackSampleHistory >> 2) & 0x01U)) < 2U);
 
   ikb.motor(1, 2, 30);
   ikb.motor(2, 2, 30); // หยุดลุย    runfd(-60,-51);
   delay(100);          // รอเวลาเพื่อรับคำสั่งถัดไป
 
-  goback_encoder(75); // ถอย หมุนครึ่งรอบล้อ  //45   goback_encoder(75);
+  goback_encoder(85); // ถอย หมุนครึ่งรอบล้อ  //45   goback_encoder(75);
 
   // หยุดการทำงานหลังจากออกจากลูป
 

@@ -24,21 +24,20 @@ void resetHeadingPID(float targetYaw)
 
 void runHeadingPID(int baseSpeed)
 {
-  const float KP = 4.5f;
-  const float KI = 1.0f;
+  // Conservative heading gains to reduce steering swings during straight runs.
+  const float KP = 3.2f;
+  const float KI = 0.25f;
   const float KD = 0.0f;
 
-  const float MAX_CORRECTION = 30.0f;
-  const float CORRECTION_SPEED_RATIO = 0.35f;
-  const float INTEGRAL_LIMIT = 8.0f;
-  const float INTEGRAL_ZONE = 8.0f;
-  const float INTEGRAL_MIN_SPEED = 15.0f;
-  const float DEADBAND = 0.3f;
-  const float ACCEL_LIMIT = 70.0f;
-  const float GYRO_FILTER = 0.4f;
+  const float MAX_CORRECTION = 32.0f;
+  const float CORRECTION_SPEED_RATIO = 0.25f;
+  const float INTEGRAL_LIMIT = 4.0f;
+  const float INTEGRAL_ZONE = 6.0f;
+  const float INTEGRAL_MIN_SPEED = 20.0f;
+  const float DEADBAND = 0.5f;
+  const float ACCEL_LIMIT = 50.0f;
+  const float GYRO_FILTER = 0.35f;
   const unsigned long LOOP_US = 10000UL;
-
-  mpu.update();
 
   const unsigned long nowUs = micros();
   if (nowUs - headingPID.previousTimeUs < LOOP_US)
@@ -47,6 +46,7 @@ void runHeadingPID(int baseSpeed)
   float dt = (nowUs - headingPID.previousTimeUs) / 1000000.0f;
   headingPID.previousTimeUs = nowUs;
   dt = constrain(dt, 0.005f, 0.05f);
+  mpu.update();
 
   const float requestedSpeed = (float)baseSpeed;
   const bool sameSign = (requestedSpeed > 0.0f && headingPID.currentBaseSpeed > 0.0f) ||
@@ -93,9 +93,10 @@ void runHeadingPID(int baseSpeed)
 
   headingPID.currentCorrection = constrain(pTerm + headingPID.integral + dTerm, -correctionLimit, correctionLimit);
 
-  const float direction = (headingPID.currentBaseSpeed < 0) ? -1.0f : 1.0f;
-  const int rightSpeed = (int)lroundf(constrain(headingPID.currentBaseSpeed - direction * headingPID.currentCorrection, -100.0f, 100.0f));
-  const int leftSpeed = (int)lroundf(constrain(headingPID.currentBaseSpeed + direction * headingPID.currentCorrection, -100.0f, 100.0f));
+  // Keep the same yaw correction sign in reverse: differential wheel speed
+  // still needs to create the same yaw direction while the chassis moves backward.
+  const int rightSpeed = (int)lroundf(constrain(headingPID.currentBaseSpeed - headingPID.currentCorrection, -100.0f, 100.0f));
+  const int leftSpeed = (int)lroundf(constrain(headingPID.currentBaseSpeed + headingPID.currentCorrection, -100.0f, 100.0f));
   runfd(rightSpeed, leftSpeed);
 }
 
@@ -117,22 +118,46 @@ void runblock_encoder()
 
 void goback_encoder(int goback) // ถอยหลังโดยใช้อนโค้อเดอร์
 {
-  // mpu6050.update();
-  mpu.update();
-  left_wheel_pulse_count = 0;
-  right_wheel_pulse_count = 0;
-  resetHeadingPID(mpu.getAngleZ());
+  if (goback <= 0)
+  {
+    ao();
+    return;
+  }
 
   ao();
+  mpu.update();
+  resetHeadingPID(mpu.getAngleZ());
 
-  do
+  noInterrupts();
+  left_wheel_pulse_count = 0;
+  right_wheel_pulse_count = 0;
+  interrupts();
+
+  unsigned long lastLog = millis();
+  long leftCount = 0;
+  long rightCount = 0;
+
+  while (true)
   {
-    readport();
-    runHeadingPID(-40);
+    noInterrupts();
+    leftCount = left_wheel_pulse_count;
+    rightCount = right_wheel_pulse_count;
+    interrupts();
 
-    Serial.print("Pulse1:");
-    Serial.println(left_wheel_pulse_count);
-  } while (right_wheel_pulse_count < goback); // ล้อหมุน  1  รอบ  = 120
+    if ((leftCount + rightCount) / 2 >= goback)
+      break;
+
+    runHeadingPID(-65);
+
+    if (millis() - lastLog >= 100)
+    {
+      Serial.print("Reverse encoder L/R: ");
+      Serial.print(leftCount);
+      Serial.print(" / ");
+      Serial.println(rightCount);
+      lastLog = millis();
+    }
+  }
 
   ao();
   // ikb.motor(1, 1, 0); ikb.motor(2, 1, 0);  ao();
@@ -467,16 +492,16 @@ void run_encoder_ranad(int speed_con, int wheel_count) // สำหรับ ถ
 }
 ////////////////////////////////////////////////////////////////////
 
-// Measured calibration: 70 counts produced about 45 degrees, so scale it to 90.
-// 140 counts is about 0.49 wheel revolutions using the 286-count wheel calibration.
-const float ENCODER_COUNTS_AT_MEASURED_ANGLE = 70.0f;
-const float MEASURED_TURN_ANGLE_DEGREES = 45.0f;
-const float ENCODER_COUNTS_PER_90_DEGREE_TURN =
-    ENCODER_COUNTS_AT_MEASURED_ANGLE * 90.0f / MEASURED_TURN_ANGLE_DEGREES;
+// The latest robot test reached about 70-75 degrees at 140 counts. Scaling
+// from the 72.5-degree midpoint gives about 174 counts for a 90-degree turn.
+// Keep separate values so left/right can be calibrated independently later.
+const float RIGHT_COUNTS_PER_90_DEGREE_TURN = 174.0f;
+const float LEFT_COUNTS_PER_90_DEGREE_TURN = 174.0f;
 
 void turnEncoderDegrees(int degrees, bool turnRight)
 {
-  const int targetCounts = (int)(abs(degrees) * ENCODER_COUNTS_PER_90_DEGREE_TURN / 90.0f + 0.5f);
+  const float countsPer90Degrees = turnRight ? RIGHT_COUNTS_PER_90_DEGREE_TURN : LEFT_COUNTS_PER_90_DEGREE_TURN;
+  const int targetCounts = (int)(abs(degrees) * countsPer90Degrees / 90.0f + 0.5f);
   if (targetCounts <= 0)
   {
     ao();
@@ -506,13 +531,13 @@ void turnEncoderDegrees(int degrees, bool turnRight)
     if (remaining <= 0)
       break;
 
-    // Start briskly and slow down over the last encoder pulses.
-    const int baseSpeed = (int)constrain((float)remaining * 1.4f, 18.0f, 60.0f);
+    // Keep enough motor power to complete the pivot, while tapering near the target.
+    const int baseSpeed = (int)constrain((float)remaining * 0.9f, 24.0f, 70.0f);
 
     // Keep both wheels close in pulse count so the pivot stays balanced.
-    const float balance = constrain((float)(leftCount - rightCount) * 0.35f, -12.0f, 12.0f);
-    const int rightSpeed = (int)constrain(baseSpeed + balance, 15.0f, 60.0f);
-    const int leftSpeed = (int)constrain(baseSpeed - balance, 15.0f, 60.0f);
+    const float balance = constrain((float)(leftCount - rightCount) * 0.35f, -8.0f, 8.0f);
+    const int rightSpeed = (int)constrain(baseSpeed + balance, 20.0f, 70.0f);
+    const int leftSpeed = (int)constrain(baseSpeed - balance, 20.0f, 70.0f);
 
     if (turnRight)
       runfd(rightSpeed, -leftSpeed);
