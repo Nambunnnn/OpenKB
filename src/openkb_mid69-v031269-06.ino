@@ -13,8 +13,8 @@ Adafruit_8x16minimatrix matrix = Adafruit_8x16minimatrix();
 
 void LL_encoder(); // ประกาศล่วงหน้าสำหรับแท็บ .ino อื่น
 void runfd(int motor1, int motor2);
-void resetDrivePID();
-void runEncoderBalancePID(int baseSpeed);
+void resetHeadingPID(float targetYaw);
+void runHeadingPID(int baseSpeed);
 
 ///////  ตัวแปร สวิตช์ sw3  /////////////////////////////////////
 #define _sw3 23
@@ -123,6 +123,31 @@ void setup()
   // pinMode(BUTTON_PIN23, INPUT_PULLUP);
   pinMode(_sw3, INPUT_PULLUP);
 
+  ////////////////////Compass///////////////////
+  ////Old Compass //// เข็มทิศเดิม
+  /* mpu6050.begin();      ///compass start
+   mpu6050.calcGyroOffsets(true);
+   yawAngle1 = mpu6050.getAngleZ();
+   //yawAngle1 = 0;
+
+   */
+
+  /////////เข็มทิศใหม่//////////
+
+  byte status = mpu.begin();
+  Serial.print(F("MPU6050 status: "));
+  Serial.println(status);
+  while (status != 0)
+  {
+  } // stop everything if could not connect to MPU6050
+
+  Serial.println(F("Calculating offsets, do not move MPU6050"));
+  delay(1000);
+  mpu.calcOffsets(true, true); // gyro and accelero
+  Serial.println("Done!\n");
+  direct_degree = 1000;
+  delay(220);
+  calibrateYaw();
   /////////////////////show  text massage////////////////////////////////////////////
   matrix.begin(0x70); // pass in the address
   msg_count();
@@ -206,7 +231,7 @@ void loop()
   {
     for (int x = 1; x <= 1; x++)
     {
-      turnEncoderRight(90);
+      turncompass_RR(70);
     }
   } // ถ้า x>= 1 จะทำงานไม่รู้จบ
   if ((sw1() == 0 || sw2() == 0) and (menu == 6))
@@ -315,17 +340,6 @@ void readport()
   port4 = analogRead(33);
 }
 
-int sensorApproachSpeed(int leftReading, int leftThreshold, int rightReading, int rightThreshold,
-                        int maxSpeed, int minSpeed, int slowdownMargin)
-{
-  if (slowdownMargin <= 0 || maxSpeed <= minSpeed)
-    return maxSpeed;
-
-  const int clearance = min(leftReading - leftThreshold, rightReading - rightThreshold);
-  const int boundedClearance = constrain(clearance, 0, slowdownMargin);
-  return minSpeed + (maxSpeed - minSpeed) * boundedClearance / slowdownMargin;
-}
-
 //////////////////////////Encoder Wheel /////////////////////////////////
 void right_wheel_pulse()
 {
@@ -343,20 +357,18 @@ void linestop()
   // for this stop and add extra work to every high-speed detection cycle.
   port1 = ikb.analogRead(0);
   port2 = ikb.analogRead(1);
+  mpu.update();
   left_wheel_pulse_count = 0;
   right_wheel_pulse_count = 0;
-  resetDrivePID();
+  resetHeadingPID(mpu.getAngleZ());
   const int LINE_APPROACH_SPEED = 60;
-  const int LINE_SLOWDOWN_MARGIN = 300;
   uint8_t blackSampleHistory = 0;
 
   do
   {
     port1 = ikb.analogRead(0);
     port2 = ikb.analogRead(1);
-    const int approachSpeed = sensorApproachSpeed(
-        port1, ref1, port2, ref2, LINE_APPROACH_SPEED, 20, LINE_SLOWDOWN_MARGIN);
-    runEncoderBalancePID(approachSpeed);
+    runHeadingPID(LINE_APPROACH_SPEED);
 
     // Keep a three-sample window and accept two black readings. This filters
     // one noisy sample while reacting sooner than three consecutive readings.
@@ -370,7 +382,7 @@ void linestop()
   ikb.motor(2, 2, 30); // หยุดลุย    runfd(-60,-51);
   delay(80);          // รอเวลาเพื่อรับคำสั่งถัดไป
 
-  goback_encoder(143); // ถอย หมุนครึ่งรอบล้อ  //45   goback_encoder(75);
+  goback_encoder(85); // ถอย หมุนครึ่งรอบล้อ  //45   goback_encoder(75);
 
   // หยุดการทำงานหลังจากออกจากลูป
 
@@ -458,14 +470,15 @@ void RR() // เลี้ยวซ้าย   90 องศา
 void black_stop() /////วิ่งถอยหลัง เจอเส้นดำจะหยุด และตั้งลำ
 {
   ao();
-  resetDrivePID();
+  mpu.update();
+  resetHeadingPID(mpu.getAngleZ());
   while (1)
   {
     readport();
     if ((port3 > ref3) && (port4 > ref4))
     {
-      const int approachSpeed = sensorApproachSpeed(port3, ref3, port4, ref4, 60, 20, 500);
-      runEncoderBalancePID(-approachSpeed);
+      // Reverse at speed 60 while the heading PID keeps the robot straight.
+      runHeadingPID(-60);
     } // ถอยตรง
 
     else if ((port3 < ref3) && (port4 < ref4)) // เจอ ดำๆ  หยุด

@@ -1,17 +1,17 @@
-void Line_R_backstop() // เลี้ยวด้วยเอนโค้ดเดอร์
+void Line_R_backstop() // เลี้ยขวา  90 องศา ใช้เอนโค้ดเดอร์และเข็มทิศ
 {
   linestop();
   // RR_encoder();
-  turnEncoderRight(90);
+  turncompass_RR(67); // 65
   black_stop();
   ao();
 }
 
-void Line_L_backstop() // เลี้ยวด้วยเอนโค้ดเดอร์
+void Line_L_backstop() // เลี้ยขวา  90 องศา ใช้เอนโค้ดเดอร์และเข็มทิศ
 {
   linestop();
   // LL_encoder();
-  turnEncoderLeft(90);
+  turncompass_LL(70); // เลี้ยวซ้ายโดยใช้เข็มทิศ
   black_stop();
   ao();
 }
@@ -102,7 +102,7 @@ void run_green() // วิ่งไปสีเขียว
 {
   ao();
   goback_encoder(150);
-  turnEncoderRight(90);
+  turncompass_RR(67);
   black_stop();
   ao();
   linestop();
@@ -111,26 +111,26 @@ void run_green() // วิ่งไปสีเขียว
   ao();
   run_encoder2(250);
   ao();
-  turnEncoderRight(90);
+  turncompass_RR(67);
   run_encoder2(240);
-  turnEncoderLeft(90);
+  turncompass_LL(67);
   black_stop();
   ao();
   run_encoder3(60, 200);
-  turnEncoderLeft(90);
+  turncompass_LL(67);
   run_encoder2(250);
-  turnEncoderRight(90);
+  turncompass_RR(67);
   black_stop();
   ao();
   run_encoder_ranad(40, 770);
   run_encoder3(60, 300);
-  turnEncoderRight(90);
+  turncompass_RR(67);
   run_encoder2(250);
-  turnEncoderRight(90);
+  turncompass_RR(67);
   black_stop();
   ao();
   run_encoder3(60, 100);
-  turnEncoderLeft(90);
+  turncompass_LL(67);
   black_stop();
   ao();
   color_green();
@@ -148,15 +148,15 @@ void run_red() // วิ่งไปสีแดง
 
   black_stop();
   run_encoder2(20);
-  turnEncoderLeft(90);
+  turncompass_LL(70);
   black_stop();
   run_encoder3(50, 200);
-  turnEncoderRight(90);
+  turncompass_RR(70);
   run_encoder3(50, 200);
-  turnEncoderLeft(90);
+  turncompass_LL(70);
   black_stop();
   run_encoder3(50, 100);
-  turnEncoderLeft(90);
+  turncompass_LL(70);
   black_stop();
   black_stop();
   ao();
@@ -164,17 +164,17 @@ void run_red() // วิ่งไปสีแดง
   delay(2000);
   black_stop();
   run_encoder2(20);
-  turnEncoderLeft(90);
+  turncompass_LL(70);
   black_stop();
   run_encoder3(50, 150);
-  turnEncoderRight(90);
+  turncompass_RR(70);
   black_stop();
   run_encoder2(550);
-  turnEncoderLeft(90);
+  turncompass_LL(70);
   black_stop();
   run_encoder_ranad(40, 770);
   run_encoder3(60, 400);
-  turnEncoderRight(90);
+  turncompass_RR(70);
   color_red();
 }
 
@@ -191,21 +191,21 @@ void run_yellow() // วิ่งไปสีเหลือง
 
   black_stop();
   run_encoder2(20);
-  turnEncoderRight(90);
+  turncompass_RR(70);
   black_stop();
   linestop();
   delay(2000);
   black_stop();
   run_encoder2(20);
-  turnEncoderLeft(90);
+  turncompass_LL(70);
   black_stop();
   run_encoder2(250);
-  turnEncoderLeft(90);
+  turncompass_LL(70);
   black_stop();
   run_encoder3(60, 150);
-  turnEncoderLeft(90);
+  turncompass_LL(70);
   run_encoder3(60, 100);
-  turnEncoderLeft(90);
+  turncompass_LL(70);
   black_stop();
   color_yellow();
 }
@@ -221,29 +221,29 @@ void run_blue() // วิ่งไปสีน้ำเงิน
    ao();
   */
   run_encoder3(50, 400);
-  turnEncoderRight(90);
+  turncompass_RR(65);
   black_stop();
   ao();
   run_encoder2(250);
   delay(2000);
   run_encoder3(50, 100);
-  turnEncoderRight(90);
+  turncompass_RR(70);
   black_stop();
   ao();
   run_encoder2(250);
-  turnEncoderRight(90);
+  turncompass_RR(70);
   black_stop();
   ao();
   run_encoder2(500);
   run_encoder_ranad(40, 770);
   run_encoder3(60, 50);
-  turnEncoderLeft(90);
+  turncompass_LL(70);
   run_encoder2(250);
-  turnEncoderRight(90);
+  turncompass_RR(70);
   black_stop();
   ao();
   run_encoder3(50, 200);
-  turnEncoderRight(90);
+  turncompass_RR(70);
   black_stop();
   ao();
   color_blue();
@@ -271,18 +271,18 @@ void comeback() // after color_yellow
 {
   black_stop();
   run_encoder2(20);
-  turnEncoderLeft(90);
+  turncompass_LL(70);
   black_stop();
   run_encoder2(250);
-  turnEncoderRight(90);
+  turncompass_RR(70);
   black_stop();
   run_encoder3(60, 200);
-  turnEncoderLeft(90);
+  turncompass_LL(70);
   run_encoder2(250);
-  turnEncoderRight(90);
+  turncompass_RR(70);
   black_stop();
   run_encoder_ranad(40, 770);
-  turnEncoderRight(90);
+  turncompass_RR(70);
   linestop();
 }
 
@@ -295,7 +295,8 @@ void runForwardPIDForEncoderCounts(int speed, long targetEncoderCounts)
   }
 
   ao();
-  resetDrivePID();
+  mpu.update();
+  resetHeadingPID(mpu.getAngleZ());
 
   noInterrupts();
   left_wheel_pulse_count = 0;
@@ -316,26 +317,22 @@ void runForwardPIDForEncoderCounts(int speed, long targetEncoderCounts)
     if (countsRemaining <= 0)
       break;
 
-    // Ease off smoothly over the final portion of the encoder target.
+    // Ease off as the encoder target approaches to reduce stopping overshoot.
     const int minimumApproachSpeed = (speed < 18) ? speed : 18;
-    const long decelerationCounts = max(40L, (long)speed * 2L);
-    const float remainingRatio = constrain(
-        (float)countsRemaining / (float)decelerationCounts, 0.0f, 1.0f);
-    const int approachSpeed = (int)lroundf(
-        minimumApproachSpeed + (speed - minimumApproachSpeed) * sqrtf(remainingRatio));
-    runEncoderBalancePID((int)(approachSpeed / 1.5f));
+    const int approachSpeed = (int)constrain(countsRemaining, (long)minimumApproachSpeed, (long)speed);
+    runHeadingPID(approachSpeed);
   }
 
   ao();
 }
 
 void left_turn(){
-  LL_encoder();
+  turnEncoderLeft(90);
   //ao();
   //delay(300);
 }
 void right_turn(){
-  RR_encoder();
+  turnEncoderRight(90);
   //ao();
   //delay(300);
 }
