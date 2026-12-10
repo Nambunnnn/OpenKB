@@ -317,29 +317,26 @@ void runForwardPIDForEncoderCounts(int speed, long targetEncoderCounts)
     if (countsRemaining <= 0)
       break;
 
-    // Ease off as the encoder target approaches to reduce stopping overshoot.
+    // Ease off smoothly over the final portion of the encoder target.
     const int minimumApproachSpeed = (speed < 18) ? speed : 18;
-    const int approachSpeed = (int)constrain(countsRemaining, (long)minimumApproachSpeed, (long)speed);
-    if (targetEncoderCounts > targetEncoderCounts / 1.5)
-    {
-      runHeadingPID(approachSpeed / 1.5);
-    }
-    else
-    {
-      runHeadingPID(approachSpeed);
-    };
+    const long decelerationCounts = max(40L, (long)speed * 2L);
+    const float remainingRatio = constrain(
+        (float)countsRemaining / (float)decelerationCounts, 0.0f, 1.0f);
+    const int approachSpeed = (int)lroundf(
+        minimumApproachSpeed + (speed - minimumApproachSpeed) * sqrtf(remainingRatio));
+    runHeadingPID((int)(approachSpeed / 1.5f));
   }
 
   ao();
 }
 
 void left_turn(){
-  turnEncoderLeft(100);
+  LL_encoder();
   //ao();
   //delay(300);
 }
 void right_turn(){
-  turnEncoderRight(100);
+  RR_encoder();
   //ao();
   //delay(300);
 }

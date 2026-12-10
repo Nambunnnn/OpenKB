@@ -25,8 +25,8 @@ void resetHeadingPID(float targetYaw)
 void runHeadingPID(int baseSpeed)
 {
   // Gentle gains and limited wheel correction reduce left/right hunting.
-  const float KP = 3.0f;
-  const float KI = 0.2f;
+  const float KP = 4.0f;
+  const float KI = 1.0f;
   const float KD = 0.0f;
 
   const float MAX_CORRECTION = 30.0f;

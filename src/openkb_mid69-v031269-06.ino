@@ -340,6 +340,17 @@ void readport()
   port4 = analogRead(33);
 }
 
+int sensorApproachSpeed(int leftReading, int leftThreshold, int rightReading, int rightThreshold,
+                        int maxSpeed, int minSpeed, int slowdownMargin)
+{
+  if (slowdownMargin <= 0 || maxSpeed <= minSpeed)
+    return maxSpeed;
+
+  const int clearance = min(leftReading - leftThreshold, rightReading - rightThreshold);
+  const int boundedClearance = constrain(clearance, 0, slowdownMargin);
+  return minSpeed + (maxSpeed - minSpeed) * boundedClearance / slowdownMargin;
+}
+
 //////////////////////////Encoder Wheel /////////////////////////////////
 void right_wheel_pulse()
 {
@@ -362,13 +373,16 @@ void linestop()
   right_wheel_pulse_count = 0;
   resetHeadingPID(mpu.getAngleZ());
   const int LINE_APPROACH_SPEED = 60;
+  const int LINE_SLOWDOWN_MARGIN = 300;
   uint8_t blackSampleHistory = 0;
 
   do
   {
     port1 = ikb.analogRead(0);
     port2 = ikb.analogRead(1);
-    runHeadingPID(LINE_APPROACH_SPEED);
+    const int approachSpeed = sensorApproachSpeed(
+        port1, ref1, port2, ref2, LINE_APPROACH_SPEED, 20, LINE_SLOWDOWN_MARGIN);
+    runHeadingPID(approachSpeed);
 
     // Keep a three-sample window and accept two black readings. This filters
     // one noisy sample while reacting sooner than three consecutive readings.
@@ -477,8 +491,8 @@ void black_stop() /////วิ่งถอยหลัง เจอเส้น�
     readport();
     if ((port3 > ref3) && (port4 > ref4))
     {
-      // Reverse at speed 60 while the heading PID keeps the robot straight.
-      runHeadingPID(-60);
+      const int approachSpeed = sensorApproachSpeed(port3, ref3, port4, ref4, 60, 20, 500);
+      runHeadingPID(-approachSpeed);
     } // ถอยตรง
 
     else if ((port3 < ref3) && (port4 < ref4)) // เจอ ดำๆ  หยุด
