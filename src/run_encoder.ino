@@ -24,17 +24,18 @@ void resetHeadingPID(float targetYaw)
 
 void runHeadingPID(int baseSpeed)
 {
-  const float KP = 4.5f;
-  const float KI = 1.0f;
+  // Gentle gains and limited wheel correction reduce left/right hunting.
+  const float KP = 3.0f;
+  const float KI = 0.2f;
   const float KD = 0.0f;
 
-  const float MAX_CORRECTION = 80.0f;
-  const float CORRECTION_SPEED_RATIO = 0.35f;
-  const float INTEGRAL_LIMIT = 8.0f;
-  const float INTEGRAL_ZONE = 8.0f;
-  const float INTEGRAL_MIN_SPEED = 15.0f;
-  const float DEADBAND = 0.3f;
-  const float ACCEL_LIMIT = 70.0f;
+  const float MAX_CORRECTION = 30.0f;
+  const float CORRECTION_SPEED_RATIO = 0.25f;
+  const float INTEGRAL_LIMIT = 3.0f;
+  const float INTEGRAL_ZONE = 6.0f;
+  const float INTEGRAL_MIN_SPEED = 20.0f;
+  const float DEADBAND = 0.5f;
+  const float ACCEL_LIMIT = 50.0f;
   const float GYRO_FILTER = 0.4f;
   const unsigned long LOOP_US = 10000UL;
 
@@ -94,8 +95,8 @@ void runHeadingPID(int baseSpeed)
 
   // Keep the same yaw correction sign in reverse: differential wheel speed
   // still needs to create the same yaw direction while the chassis moves backward.
-  const int rightSpeed = (int)lroundf(constrain(headingPID.currentBaseSpeed - headingPID.currentCorrection, -55.0f, 55.0f));
-  const int leftSpeed = (int)lroundf(constrain(headingPID.currentBaseSpeed + headingPID.currentCorrection, -55.0f, 55.0f));
+  const int rightSpeed = (int)lroundf(constrain(headingPID.currentBaseSpeed - headingPID.currentCorrection, -50.0f, 50.0f));
+  const int leftSpeed = (int)lroundf(constrain(headingPID.currentBaseSpeed + headingPID.currentCorrection, -50.0f, 50.0f));
   runfd(rightSpeed, leftSpeed);
 }
 
@@ -146,7 +147,7 @@ void goback_encoder(int goback) // ถอยหลังโดยใช้อน
     if ((leftCount + rightCount) / 2 >= goback)
       break;
 
-    runHeadingPID(-55);
+    runHeadingPID(-50);
 
     if (millis() - lastLog >= 100)
     {
@@ -256,7 +257,7 @@ void run_encoder2(int wheel_count)
   do
   {
     readport();
-    runHeadingPID(60);
+    runHeadingPID(50);
     Serial.print("Pulse1:");
     Serial.println(left_wheel_pulse_count);
   } while ((right_wheel_pulse_count < wheel_count)); // ล้อหมุน  1  รอบ  = 120    &&  ( port1 > ref1 && port2 > ref2 )
@@ -541,12 +542,12 @@ void turnEncoderDegrees(int degrees, bool turnRight)
 
     // Keep strong pivot power, tapering as the gyro-measured angle approaches target.
     const float gyroRate = fabsf(mpu.getGyroZ());
-    const int baseSpeed = (int)constrain(remainingDegrees * 3.0f - gyroRate * 0.08f, 24.0f, 70.0f);
+    const int baseSpeed = (int)constrain(remainingDegrees * 3.0f - gyroRate * 0.08f, 20.0f, 50.0f);
 
     // Keep both wheels close in pulse count so the pivot stays balanced.
     const float balance = constrain((float)(leftCount - rightCount) * 0.35f, -8.0f, 8.0f);
-    const int rightSpeed = (int)constrain(baseSpeed + balance, 20.0f, 70.0f);
-    const int leftSpeed = (int)constrain(baseSpeed - balance, 20.0f, 70.0f);
+    const int rightSpeed = (int)constrain(baseSpeed + balance, 18.0f, 50.0f);
+    const int leftSpeed = (int)constrain(baseSpeed - balance, 18.0f, 50.0f);
 
     if (turnRight)
     {

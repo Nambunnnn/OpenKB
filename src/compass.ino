@@ -58,11 +58,11 @@ void runcompass(int wheel_pulse) //  Ok  good วิ่งตรงโดยใ�
     // else if( direct_degree <= 1002  ) {runfd(50, 51);  }
     else if (direct_degree > 1001)
     {
-      runfd(55, 0);
+      runfd(50, 0);
     } // runfd(65, 51);    //direct_degree มากกว่า 1000  หุ่นเบนซ้าย
     else if (direct_degree < 999)
     {
-      runfd(0, 55);
+      runfd(0, 50);
     } // runfd(50, 65); //direct_degree มากกว่า 1000  หุ่นเบนขวา
 
     else if (left_wheel_pulse_count || right_wheel_pulse_count > wheel_pulse)
@@ -76,7 +76,7 @@ void runcompass(int wheel_pulse) //  Ok  good วิ่งตรงโดยใ�
     else if (port1 < ref1 && port2 < ref2)  {
           // หยุดและออกจากลูป
           runfd(0, 0);
-          ikb.motor(1, 2, 58); ikb.motor(2, 2, 51);   // หยุดลุย    runfd(-60,-51);
+          ikb.motor(1, 2, 50); ikb.motor(2, 2, 50);   // braking pulse
           delay(50);      // รอเวลาเพื่อรับคำสั่งถัดไป
           break;
       }
@@ -164,8 +164,8 @@ void turncompass_RR(float targetAngle) //  void turncompass_RR(int turndegree)
     currentTurned = mpu.getAngleZ() - initialAngle;
 
     const float error = target - fabsf(currentTurned);
-    const int approachSpeed = (int)constrain(error * 2.0f, 18.0f, 55.0f);
-    const int rampSpeed = min(55, 30 + (int)((millis() - turnStart) / 25));
+    const int approachSpeed = (int)constrain(error * 2.0f, 18.0f, 50.0f);
+    const int rampSpeed = min(50, 30 + (int)((millis() - turnStart) / 25));
     const int speed = min(approachSpeed, rampSpeed);
 
     if (targetAngle > 0)
@@ -208,7 +208,7 @@ void turncompass_RR(float targetAngle) //  void turncompass_RR(int turndegree)
          matrix.setRotation(1);
 
           //if (sw1() == 0 || sw2() == 0)  { break;  }  // ออกจาก loop ถ้ามีการกดสวิตช์   //  if (sw1() == 0 || sw2() == 0)
-          if ( direct_degree < turndegree )  {  ikb.motor(1, 1, 60);  ikb.motor(2, 2, 60);    }
+          if ( direct_degree < turndegree )  {  ikb.motor(1, 1, 50);  ikb.motor(2, 2, 50);    }
           else if ( direct_degree >= turndegree )  {  ao(); break;  }      //410,   391
 
                 //Serial.println(direct_degree);
@@ -256,8 +256,8 @@ void turncompass_LL(float targetAngle) //   Ok  good   เลี้ยวซ้�
     currentAngle = mpu.getAngleZ() - startAngle;
 
     const float error = target - fabsf(currentAngle);
-    const int approachSpeed = (int)constrain(error * 2.0f, 18.0f, 55.0f);
-    const int rampSpeed = min(55, 30 + (int)((millis() - turnStart) / 25));
+    const int approachSpeed = (int)constrain(error * 2.0f, 18.0f, 50.0f);
+    const int rampSpeed = min(50, 30 + (int)((millis() - turnStart) / 25));
     const int speed = min(approachSpeed, rampSpeed);
 
     if (targetAngle > 0)

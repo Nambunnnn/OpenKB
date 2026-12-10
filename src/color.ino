@@ -16,13 +16,13 @@ void black_Line(int action)
             // หยุดและออกจากลูป
             ikb.motor(1, 1, 0);
             ikb.motor(2, 1, 0);
-            ikb.motor(1, 2, 60);
-            ikb.motor(2, 2, 51); // หยุดลุย    runfd(-60,-51);
+            ikb.motor(1, 2, 50);
+            ikb.motor(2, 2, 50); // braking pulse
             delay(50);           // รอเวลาเพื่อรับคำสั่งถัดไป
             break;
         }
         // Keep heading PID active even while only one sensor sees black.
-        runHeadingPID(55); // Faster straight approach speed.
+        runHeadingPID(50);
 
     } // end  while
 
@@ -83,7 +83,7 @@ void color_green()
     } // end  while
 
     ao();
-    goback_encoder(140); // ถอย หมุนครึ่งรอบล้อ
+    goback_encoder(148); // ถอย หมุนครึ่งรอบล้อ
 
     // หยุดการทำงานหลังจากออกจากลูป
 
@@ -114,12 +114,12 @@ void color_red()
             delay(50);           // รอเวลาเพื่อรับคำสั่งถัดไป
             break;
         }
-        runHeadingPID(60); // Faster straight approach speed.
+        runHeadingPID(50);
 
     } // end  while
 
     ao();
-    goback_encoder(130); // ถอย หมุนครึ่งรอบล้อ
+    goback_encoder(148); // ถอย หมุนครึ่งรอบล้อ
 
     // หยุดการทำงานหลังจากออกจากลูป
 
@@ -154,7 +154,7 @@ void color_yellow()
     } // end  while
 
     ao();
-    goback_encoder(130); // ถอย หมุนครึ่งรอบล้อ
+    goback_encoder(148); // ถอย หมุนครึ่งรอบล้อ
 
     // หยุดการทำงานหลังจากออกจากลูป
 
@@ -180,8 +180,8 @@ void color_blue()
             ao();
             ikb.motor(1, 1, 0);
             ikb.motor(2, 1, 0);
-            ikb.motor(1, 2, 60);
-            ikb.motor(2, 2, 60); // หยุดลุย    runfd(-60,-51);
+            ikb.motor(1, 2, 50);
+            ikb.motor(2, 2, 50); // braking pulse
             delay(30);           // รอเวลาเพื่อรับคำสั่งถัดไป
             break;
         }
@@ -211,7 +211,7 @@ void color_blue()
 
   */
 
-    goback_encoder(20); // ถอย หมุนครึ่งรอบล้อ
+    goback_encoder(148); // ถอย หมุนครึ่งรอบล้อ
 
     // หยุดการทำงานหลังจากออกจากลูป
 
