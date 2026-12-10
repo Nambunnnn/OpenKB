@@ -13,8 +13,8 @@ Adafruit_8x16minimatrix matrix = Adafruit_8x16minimatrix();
 
 void LL_encoder(); // ประกาศล่วงหน้าสำหรับแท็บ .ino อื่น
 void runfd(int motor1, int motor2);
-void resetHeadingPID(float targetYaw);
-void runHeadingPID(int baseSpeed);
+void resetDrivePID();
+void runEncoderBalancePID(int baseSpeed);
 
 ///////  ตัวแปร สวิตช์ sw3  /////////////////////////////////////
 #define _sw3 23
@@ -123,31 +123,6 @@ void setup()
   // pinMode(BUTTON_PIN23, INPUT_PULLUP);
   pinMode(_sw3, INPUT_PULLUP);
 
-  ////////////////////Compass///////////////////
-  ////Old Compass //// เข็มทิศเดิม
-  /* mpu6050.begin();      ///compass start
-   mpu6050.calcGyroOffsets(true);
-   yawAngle1 = mpu6050.getAngleZ();
-   //yawAngle1 = 0;
-
-   */
-
-  /////////เข็มทิศใหม่//////////
-
-  byte status = mpu.begin();
-  Serial.print(F("MPU6050 status: "));
-  Serial.println(status);
-  while (status != 0)
-  {
-  } // stop everything if could not connect to MPU6050
-
-  Serial.println(F("Calculating offsets, do not move MPU6050"));
-  delay(1000);
-  mpu.calcOffsets(true, true); // gyro and accelero
-  Serial.println("Done!\n");
-  direct_degree = 1000;
-  delay(220);
-  calibrateYaw();
   /////////////////////show  text massage////////////////////////////////////////////
   matrix.begin(0x70); // pass in the address
   msg_count();
@@ -231,7 +206,7 @@ void loop()
   {
     for (int x = 1; x <= 1; x++)
     {
-      turncompass_RR(70);
+      turnEncoderRight(90);
     }
   } // ถ้า x>= 1 จะทำงานไม่รู้จบ
   if ((sw1() == 0 || sw2() == 0) and (menu == 6))
@@ -368,10 +343,9 @@ void linestop()
   // for this stop and add extra work to every high-speed detection cycle.
   port1 = ikb.analogRead(0);
   port2 = ikb.analogRead(1);
-  mpu.update();
   left_wheel_pulse_count = 0;
   right_wheel_pulse_count = 0;
-  resetHeadingPID(mpu.getAngleZ());
+  resetDrivePID();
   const int LINE_APPROACH_SPEED = 60;
   const int LINE_SLOWDOWN_MARGIN = 300;
   uint8_t blackSampleHistory = 0;
@@ -382,7 +356,7 @@ void linestop()
     port2 = ikb.analogRead(1);
     const int approachSpeed = sensorApproachSpeed(
         port1, ref1, port2, ref2, LINE_APPROACH_SPEED, 20, LINE_SLOWDOWN_MARGIN);
-    runHeadingPID(approachSpeed);
+    runEncoderBalancePID(approachSpeed);
 
     // Keep a three-sample window and accept two black readings. This filters
     // one noisy sample while reacting sooner than three consecutive readings.
@@ -484,15 +458,14 @@ void RR() // เลี้ยวซ้าย   90 องศา
 void black_stop() /////วิ่งถอยหลัง เจอเส้นดำจะหยุด และตั้งลำ
 {
   ao();
-  mpu.update();
-  resetHeadingPID(mpu.getAngleZ());
+  resetDrivePID();
   while (1)
   {
     readport();
     if ((port3 > ref3) && (port4 > ref4))
     {
       const int approachSpeed = sensorApproachSpeed(port3, ref3, port4, ref4, 60, 20, 500);
-      runHeadingPID(-approachSpeed);
+      runEncoderBalancePID(-approachSpeed);
     } // ถอยตรง
 
     else if ((port3 < ref3) && (port4 < ref4)) // เจอ ดำๆ  หยุด
