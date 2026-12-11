@@ -13,7 +13,9 @@ Adafruit_8x16minimatrix matrix = Adafruit_8x16minimatrix();
 
 void LL_encoder(); // ประกาศล่วงหน้าสำหรับแท็บ .ino อื่น
 void runfd(int motor1, int motor2);
+void resetEncoderPID();
 void resetHeadingPID(float targetYaw);
+void runEncoderPID(int baseSpeed);
 void runHeadingPID(int baseSpeed);
 
 ///////  ตัวแปร สวิตช์ sw3  /////////////////////////////////////
@@ -357,26 +359,29 @@ void linestop()
   // for this stop and add extra work to every high-speed detection cycle.
   port1 = ikb.analogRead(0);
   port2 = ikb.analogRead(1);
-  mpu.update();
+  noInterrupts();
   left_wheel_pulse_count = 0;
   right_wheel_pulse_count = 0;
-  resetHeadingPID(mpu.getAngleZ());
+  interrupts();
+  resetEncoderPID();
   const int LINE_APPROACH_SPEED = 60;
   uint8_t blackSampleHistory = 0;
 
-  do
+  while (true)
   {
     port1 = ikb.analogRead(0);
     port2 = ikb.analogRead(1);
-    runHeadingPID(LINE_APPROACH_SPEED);
-
-    // Keep a three-sample window and accept two black readings. This filters
-    // one noisy sample while reacting sooner than three consecutive readings.
     const bool blackDetected = (port1 < ref1) || (port2 < ref2);
     blackSampleHistory = ((blackSampleHistory << 1) | (blackDetected ? 1U : 0U)) & 0x07U;
-  } while (((blackSampleHistory & 0x01U) +
-            ((blackSampleHistory >> 1) & 0x01U) +
-            ((blackSampleHistory >> 2) & 0x01U)) < 2U);
+    const uint8_t blackSamples = (blackSampleHistory & 0x01U) +
+                                 ((blackSampleHistory >> 1) & 0x01U) +
+                                 ((blackSampleHistory >> 2) & 0x01U);
+    if (blackSamples >= 2U)
+      break;
+
+    runEncoderPID(LINE_APPROACH_SPEED);
+    yield();
+  }
 
   ikb.motor(1, 2, 30);
   ikb.motor(2, 2, 30); // หยุดลุย    runfd(-60,-51);
@@ -423,7 +428,7 @@ void testtime(int time_act)
 
 void runMotorSigned(int motor, int speed)
 {
-  speed = constrain(speed, -50, 50);
+  speed = constrain(speed, -60, 60);
   const int direction = (speed < 0) ? 2 : 1;
   ikb.motor(motor, direction, abs(speed));
 }
@@ -470,18 +475,15 @@ void RR() // เลี้ยวซ้าย   90 องศา
 void black_stop() /////วิ่งถอยหลัง เจอเส้นดำจะหยุด และตั้งลำ
 {
   ao();
-  mpu.update();
-  resetHeadingPID(mpu.getAngleZ());
+  resetEncoderPID();
   while (1)
   {
     readport();
     if ((port3 > ref3) && (port4 > ref4))
     {
-      // Reverse at speed 60 while the heading PID keeps the robot straight.
-      runHeadingPID(-60);
-    } // ถอยตรง
-
-    else if ((port3 < ref3) && (port4 < ref4)) // เจอ ดำๆ  หยุด
+      runEncoderPID(-60);
+    }
+    else if ((port3 < ref3) && (port4 < ref4))
     {
       ikb.motor(1, 1, 0);
       ikb.motor(2, 1, 0);
@@ -492,49 +494,46 @@ void black_stop() /////วิ่งถอยหลัง เจอเส้น�
       ao();
       break;
     }
-
     else if ((port3 < ref3) || (port4 < ref4))
     {
       ikb.motor(1, 1, 0);
       ikb.motor(2, 1, 0);
-      ikb.motor(1, 1, 40);
-      ikb.motor(2, 1, 41);
+      runfd(40, 41);
       delay(200);
       ao();
-      while (1) // ตั้งลำ
-
+      bool sensorTurned = false;
+      while (1)
       {
         readport();
-        if ((port3 > ref3) && (port4 > ref4)) /// ถ้าหลังเจอขวาๆ  ถอยหลัง
-        {
-          ikb.motor(1, 2, 20);
-          ikb.motor(2, 2, 20);
-        }
+        const bool leftBlack = port3 < ref3;
+        const bool rightBlack = port4 < ref4;
 
-        else if ((port3 < ref3) && (port4 > ref4)) /// ถ้าหลังซ้ายเจอดำ  ล้อขวาถอยหลัง
+        if (leftBlack && rightBlack)
         {
-          ikb.motor(1, 1, 10);
-          ikb.motor(2, 2, 20);
-        }
-
-        else if ((port3 > ref3) && (port4 < ref4)) /// ถ้าหลังขวาเจอดำก่อน  ล้อซ้ายถอยหล้ง
-        {
-          ikb.motor(1, 2, 30);
-          ikb.motor(2, 1, 10);
-        }
-
-        else if ((port3 < ref3) && (port4 < ref4))
-        {
-          ikb.motor(1, 1, 0);
-          ikb.motor(2, 1, 0);
           ao();
           break;
         }
+        else if (!leftBlack && !rightBlack)
+        {
+          if (sensorTurned)
+          {
+            resetEncoderPID();
+            sensorTurned = false;
+          }
+          runEncoderPID(-20);
+        }
+        else
+        {
+          sensorTurned = true;
+          if (leftBlack)
+            runfd(10, -20);
+          else
+            runfd(-30, 10);
+        }
+      }
+    }
+  }
 
-      } // end while //ตั้งลำ
-
-    } // end ในตั้งลำตั้งลำ
-  } // end while  นอกสุด
   // ikb.motor(1, 1, 41 );  delay(60);    //ปรับให้ตั้งฉากตรงมากขึ้น
   ao();
 

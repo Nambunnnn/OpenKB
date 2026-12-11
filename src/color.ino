@@ -1,15 +1,15 @@
-void resetHeadingPID(float targetYaw);
-void runHeadingPID(int baseSpeed);
+void resetEncoderPID();
+void runEncoderPID(int baseSpeed);
 
 void black_Line(int action)
 { // หยุดเมิ้อเจอเส้น ดำ ด้านหน้า
     ao();
-    mpu.update();
-    resetHeadingPID(mpu.getAngleZ());
+    resetEncoderPID();
 
     while (1)
     {
-        readport(); // อ่านค่าจากพอร์ต (assumed function)
+        port1 = ikb.analogRead(0);
+        port2 = ikb.analogRead(1);
 
         if (port1 < ref1 && port2 < ref2)
         {
@@ -21,8 +21,9 @@ void black_Line(int action)
             delay(50);           // รอเวลาเพื่อรับคำสั่งถัดไป
             break;
         }
-        // Keep heading PID active even while only one sensor sees black.
-        runHeadingPID(50);
+        // Keep the encoder PID active while both front sensors are being sampled.
+        runEncoderPID(50);
+        yield();
 
     } // end  while
 
@@ -61,8 +62,7 @@ void black_Line(int action)
 void color_green()
 { // หยุดเมิ้อเจอเส้น ดำ ด้านหน้า
     ao();
-    mpu.update();
-    resetHeadingPID(mpu.getAngleZ());
+    resetEncoderPID();
 
     while (1)
     {
@@ -78,7 +78,7 @@ void color_green()
             delay(50);           // รอเวลาเพื่อรับคำสั่งถัดไป
             break;
         }
-        runHeadingPID(60); // Faster straight approach speed.
+        runEncoderPID(60);
 
     } // end  while
 
@@ -98,8 +98,7 @@ void color_green()
 void color_red()
 { // หยุดเมิ้อเจอเส้น ดำ ด้านหน้า
     ao();
-    mpu.update();
-    resetHeadingPID(mpu.getAngleZ());
+    resetEncoderPID();
     while (1)
     {
         readport(); // อ่านค่าจากพอร์ต (assumed function)
@@ -114,7 +113,7 @@ void color_red()
             delay(50);           // รอเวลาเพื่อรับคำสั่งถัดไป
             break;
         }
-        runHeadingPID(60);
+        runEncoderPID(60);
 
     } // end  while
 
@@ -133,8 +132,7 @@ void color_yellow()
 { // หยุดเมิ้อเจอเส้น ดำ ด้านหน้า
 
     ao();
-    mpu.update();
-    resetHeadingPID(mpu.getAngleZ());
+    resetEncoderPID();
     while (1)
     {
         readport(); // อ่านค่าจากพอร์ต (assumed function)
@@ -149,7 +147,7 @@ void color_yellow()
             delay(50);           // รอเวลาเพื่อรับคำสั่งถัดไป
             break;
         }
-        runHeadingPID(60);
+        runEncoderPID(60);
 
     } // end  while
 
@@ -167,8 +165,7 @@ void color_yellow()
 void color_blue()
 { // หยุดเมิ้อเจอเส้น ดำ ด้านหน้า
     ao();
-    mpu.update();
-    resetHeadingPID(mpu.getAngleZ());
+    resetEncoderPID();
 
     while (1)
     {
@@ -185,7 +182,7 @@ void color_blue()
             delay(30);           // รอเวลาเพื่อรับคำสั่งถัดไป
             break;
         }
-        runHeadingPID(60);
+        runEncoderPID(60);
 
     } // end  while
 

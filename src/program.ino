@@ -290,18 +290,16 @@ void runForwardPIDForEncoderCounts(int speed, long targetEncoderCounts)
 {
   if (targetEncoderCounts <= 0 || speed <= 0)
   {
-    ao();
+    //ao();
     return;
   }
 
-  ao();
-  mpu.update();
-  resetHeadingPID(mpu.getAngleZ());
-
+  //ao();
   noInterrupts();
   left_wheel_pulse_count = 0;
   right_wheel_pulse_count = 0;
   interrupts();
+  resetEncoderPID();
 
   long leftCount = 0;
   long rightCount = 0;
@@ -317,13 +315,11 @@ void runForwardPIDForEncoderCounts(int speed, long targetEncoderCounts)
     if (countsRemaining <= 0)
       break;
 
-    // Ease off as the encoder target approaches to reduce stopping overshoot.
-    const int minimumApproachSpeed = (speed < 18) ? speed : 18;
-    const int approachSpeed = (int)constrain(countsRemaining, (long)minimumApproachSpeed, (long)speed);
-    runHeadingPID(approachSpeed);
+    const int approachSpeed = encoderApproachSpeed(speed, countsRemaining, targetEncoderCounts);
+    runEncoderPID(approachSpeed);
   }
 
-  ao();
+  //ao();
 }
 
 void left_turn(){
@@ -337,27 +333,20 @@ void right_turn(){
   //delay(300);
 }
 void encoderRun(){
-  runForwardPIDForEncoderCounts(50, ENCODER_COUNTS_PER_WHEEL_LAP);
+  runForwardPIDForEncoderCounts(60, ENCODER_COUNTS_PER_WHEEL_LAP);
 }
 
 // Main functions
 void Go_Green(){
-  linestop();
+  runForwardPIDForEncoderCounts(60, ENCODER_COUNTS_PER_WHEEL_LAP * 4);
   right_turn();
-  black_stop();
-  linestop();
+  runForwardPIDForEncoderCounts(60, ENCODER_COUNTS_PER_WHEEL_LAP * 3);
   right_turn();
-  black_stop();
-  linestop();
+  runForwardPIDForEncoderCounts(60, ENCODER_COUNTS_PER_WHEEL_LAP * 2);
   right_turn();
-  black_stop();
   linestop();
   left_turn();
-  black_stop();
   color_green();
-  goback_encoder(286);
-  left_turn();
-  black_stop();
 }
 void Go_Checkpoint_1(){
   runForwardPIDForEncoderCounts(60, ENCODER_COUNTS_PER_WHEEL_LAP*3);
@@ -421,15 +410,16 @@ void Go_Back_To_Start(){
   left_turn();
   runForwardPIDForEncoderCounts(60, ENCODER_COUNTS_PER_WHEEL_LAP*4);
 }
-
+void normal_motor(){
+  runfd(60,60);
+  delay(2000);
+  ao();
+}
 void mainProgram()
 {
+  delay(1000);
   // One wheel lap is 286 encoder counts: runForwardPIDForEncoderCounts(25, ENCODER_COUNTS_PER_WHEEL_LAP);
+  //Go_Green();
+  //normal_motor();
   Go_Green();
-  Go_Checkpoint_1();
-  Go_Checkpoint_2();
-  Go_Red();
-  Go_Blue();
-  Go_Yellow();
-  Go_Back_To_Start();
 }
