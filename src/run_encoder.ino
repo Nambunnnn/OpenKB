@@ -2,15 +2,13 @@ void runfd(int motor1, int motor2);
 
 struct EncoderPIDState
 {
-  float integral;
   float previousError;
   float filteredErrorRate;
   float currentBaseSpeed;
-  float currentCorrection;
   unsigned long previousTimeUs;
 };
 
-static EncoderPIDState encoderPID = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+static EncoderPIDState encoderPID = {0.0f, 0.0f, 0.0f, 0};
 static long encoderPIDStartDifference = 0;
 
 static void readWheelEncoderCounts(long &leftCount, long &rightCount)
@@ -27,7 +25,7 @@ static int encoderApproachSpeed(int targetSpeed, long countsRemaining, long targ
     return 0;
 
   const int direction = (targetSpeed < 0) ? -1 : 1;
-  const int speedMagnitude = min(abs(targetSpeed), 60);
+  const int speedMagnitude = min(abs(targetSpeed), 100);
   const int minimumSpeed = min(speedMagnitude, 18);
   const long decelerationCounts = min(targetCounts, (long)speedMagnitude * 2L);
   if (decelerationCounts <= 0 || countsRemaining >= decelerationCounts)
@@ -60,11 +58,9 @@ void resetEncoderPID()
   long rightCount;
   readWheelEncoderCounts(leftCount, rightCount);
   encoderPIDStartDifference = rightCount - leftCount;
-  encoderPID.integral = 0.0f;
   encoderPID.previousError = 0.0f;
   encoderPID.filteredErrorRate = 0.0f;
   encoderPID.currentBaseSpeed = 0.0f;
-  encoderPID.currentCorrection = 0.0f;
   encoderPID.previousTimeUs = micros();
 }
 
@@ -77,29 +73,32 @@ void resetHeadingPID(float targetYaw)
 
 void runEncoderPID(int baseSpeed)
 {
-  const float KP = 2.0f;
-  const float KI = 0.1f;
-  const float KD = 0.015f;
-  const float MOTOR_SPEED_LIMIT = 60.0f;
-  const float MAX_CORRECTION = 14.0f;
-  const float CORRECTION_SPEED_RATIO = 0.25f;
-  const float INTEGRAL_LIMIT = 4.0f;
-  const float ERROR_DEADBAND = 0.5f;
-  const float ACCEL_LIMIT = 300.0f;
-  const float ERROR_RATE_FILTER_SECONDS = 0.05f;
-  const unsigned long LOOP_US = 10000UL;
+  const float PROPORTIONAL_GAIN = 1.2f;
+  const float DERIVATIVE_GAIN = 0.006f;
+  const float MOTOR_SPEED_LIMIT = 100.0f;
+  const float MAX_CORRECTION = 20.0f;
+  const float CORRECTION_SPEED_RATIO = 0.40f;
+  const float ERROR_DEADBAND = 1.0f;
+  const float ACCELERATION_PER_SECOND = 180.0f;
+  const float ERROR_FILTER_SECONDS = 0.05f;
+  // The previous steering polarity caused a hard left turn on this robot.
+  // Change to +1 only if testing shows that it now corrects in the wrong direction.
+  const float STEERING_SIGN = -1.0f;
+  const unsigned long CONTROL_INTERVAL_US = 10000UL;
 
   const unsigned long nowUs = micros();
-  if (nowUs - encoderPID.previousTimeUs < LOOP_US)
+  const unsigned long elapsedUs = nowUs - encoderPID.previousTimeUs;
+  if (elapsedUs < CONTROL_INTERVAL_US)
     return;
 
-  float dt = (nowUs - encoderPID.previousTimeUs) / 1000000.0f;
+  float dt = elapsedUs / 1000000.0f;
   encoderPID.previousTimeUs = nowUs;
   dt = constrain(dt, 0.005f, 0.05f);
 
-  const float requestedSpeed = constrain((float)baseSpeed, -MOTOR_SPEED_LIMIT, MOTOR_SPEED_LIMIT);
-  const float maxSpeedChange = ACCEL_LIMIT * dt;
-  encoderPID.currentBaseSpeed += constrain(requestedSpeed - encoderPID.currentBaseSpeed, -maxSpeedChange, maxSpeedChange);
+  const float targetSpeed = constrain((float)baseSpeed, -MOTOR_SPEED_LIMIT, MOTOR_SPEED_LIMIT);
+  const float maxSpeedChange = ACCELERATION_PER_SECOND * dt;
+  encoderPID.currentBaseSpeed += constrain(targetSpeed - encoderPID.currentBaseSpeed,
+                                           -maxSpeedChange, maxSpeedChange);
 
   long leftCount;
   long rightCount;
@@ -109,23 +108,24 @@ void runEncoderPID(int baseSpeed)
     error = 0.0f;
 
   const float errorRate = (error - encoderPID.previousError) / dt;
-  const float filterAlpha = dt / (ERROR_RATE_FILTER_SECONDS + dt);
-  encoderPID.filteredErrorRate += filterAlpha * (errorRate - encoderPID.filteredErrorRate);
+  const float filterAmount = dt / (ERROR_FILTER_SECONDS + dt);
+  encoderPID.filteredErrorRate += filterAmount * (errorRate - encoderPID.filteredErrorRate);
   encoderPID.previousError = error;
 
-  const float direction = (encoderPID.currentBaseSpeed < 0.0f) ? -1.0f : 1.0f;
-  const float correctionLimit = fminf(MAX_CORRECTION, fabsf(encoderPID.currentBaseSpeed) * CORRECTION_SPEED_RATIO);
-  const float pTerm = KP * error;
-  const float dTerm = KD * encoderPID.filteredErrorRate;
-  const float unsaturated = pTerm + encoderPID.integral + dTerm;
-  if (fabsf(unsaturated) < correctionLimit || (unsaturated * error) < 0.0f)
-    encoderPID.integral = constrain(encoderPID.integral + KI * error * dt, -INTEGRAL_LIMIT, INTEGRAL_LIMIT);
-  encoderPID.currentCorrection = constrain(pTerm + encoderPID.integral + dTerm, -correctionLimit, correctionLimit);
+  const float correctionLimit = fminf(MAX_CORRECTION,
+                                      fabsf(encoderPID.currentBaseSpeed) * CORRECTION_SPEED_RATIO);
+  const float correction = constrain(PROPORTIONAL_GAIN * error +
+                                          DERIVATIVE_GAIN * encoderPID.filteredErrorRate,
+                                      -correctionLimit, correctionLimit);
 
-  const float signedCorrection = direction * encoderPID.currentCorrection;
-  const int rightSpeed = (int)lroundf(constrain(encoderPID.currentBaseSpeed - signedCorrection, -MOTOR_SPEED_LIMIT, MOTOR_SPEED_LIMIT));
-  const int leftSpeed = (int)lroundf(constrain(encoderPID.currentBaseSpeed + signedCorrection, -MOTOR_SPEED_LIMIT, MOTOR_SPEED_LIMIT));
-  runfd(rightSpeed - 3, leftSpeed);
+  // Motor 1 is the left wheel and motor 2 is the right wheel.
+  const float direction = (encoderPID.currentBaseSpeed < 0.0f) ? -1.0f : 1.0f;
+  const float steeringCorrection = STEERING_SIGN * direction * correction;
+  const int leftSpeed = (int)lroundf(constrain(encoderPID.currentBaseSpeed + steeringCorrection,
+                                               -MOTOR_SPEED_LIMIT, MOTOR_SPEED_LIMIT));
+  const int rightSpeed = (int)lroundf(constrain(encoderPID.currentBaseSpeed - steeringCorrection,
+                                                -MOTOR_SPEED_LIMIT, MOTOR_SPEED_LIMIT));
+  runfd(leftSpeed, rightSpeed);
 }
 
 void runHeadingPID(int baseSpeed)
@@ -202,15 +202,20 @@ void goback_encoder(int goback) // ถอยหลังโดยใช้อน
   // ikb.motor(1, 1, 0); ikb.motor(2, 1, 0);  ao();
 }
 
-void run_encoder(int wheel_count) // wheel_count is an encoder-pulse target, not laps.
+void run_encoder(int wheel_count)
 {
-  if (wheel_count <= 0)
+  run_encoder(wheel_count, 60);
+}
+
+void run_encoder(int wheel_count, int baseSpeed) // wheel_count is an encoder-pulse target, not laps.
+{
+  if (wheel_count <= 0 || baseSpeed <= 0)
   {
     ao();
     return;
   }
 
-  const float BASE_SPEED = 60.0f;
+  const int boundedBaseSpeed = constrain(baseSpeed, 1, 100);
 
   ao();
   noInterrupts();
@@ -236,7 +241,7 @@ void run_encoder(int wheel_count) // wheel_count is an encoder-pulse target, not
     if (averageCount >= wheel_count)
       break;
     const long countsRemaining = wheel_count - averageCount;
-    runEncoderPID(encoderApproachSpeed((int)BASE_SPEED, countsRemaining, wheel_count));
+    runEncoderPID(encoderApproachSpeed(boundedBaseSpeed, countsRemaining, wheel_count));
 
     const unsigned long now = millis();
     if (now - lastDisplayTime >= 100)

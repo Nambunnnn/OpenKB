@@ -17,6 +17,7 @@ void resetEncoderPID();
 void resetHeadingPID(float targetYaw);
 void runEncoderPID(int baseSpeed);
 void runHeadingPID(int baseSpeed);
+void run_encoder(int wheel_count, int baseSpeed);
 
 ///////  ตัวแปร สวิตช์ sw3  /////////////////////////////////////
 #define _sw3 23
@@ -428,7 +429,7 @@ void testtime(int time_act)
 
 void runMotorSigned(int motor, int speed)
 {
-  speed = constrain(speed, -60, 60);
+  speed = constrain(speed, -100, 100);
   const int direction = (speed < 0) ? 2 : 1;
   ikb.motor(motor, direction, abs(speed));
 }
