@@ -125,7 +125,7 @@ void runEncoderPID(int baseSpeed)
   const float signedCorrection = direction * encoderPID.currentCorrection;
   const int rightSpeed = (int)lroundf(constrain(encoderPID.currentBaseSpeed - signedCorrection, -MOTOR_SPEED_LIMIT, MOTOR_SPEED_LIMIT));
   const int leftSpeed = (int)lroundf(constrain(encoderPID.currentBaseSpeed + signedCorrection, -MOTOR_SPEED_LIMIT, MOTOR_SPEED_LIMIT));
-  runfd(rightSpeed - 2, leftSpeed);
+  runfd(rightSpeed - 3, leftSpeed);
 }
 
 void runHeadingPID(int baseSpeed)
@@ -489,8 +489,8 @@ void run_encoder_ranad(int speed_con, int wheel_count) // สำหรับ ถ
 ////////////////////////////////////////////////////////////////////
 
 // Each wheel travels about half the single-wheel pivot distance for a center turn.
-const float RIGHT_COUNTS_PER_90_DEGREE_TURN = 138.0f;
-const float LEFT_COUNTS_PER_90_DEGREE_TURN = 138.0f;
+const float RIGHT_COUNTS_PER_90_DEGREE_TURN = 143.0f;
+const float LEFT_COUNTS_PER_90_DEGREE_TURN = 143.0f;
 
 void turnEncoderDegrees(int degrees, bool turnRight)
 {
