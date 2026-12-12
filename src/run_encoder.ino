@@ -77,8 +77,13 @@ void resetHeadingPID(float targetYaw)
   headingPID.currentCorrection = 0.0f;
   headingPID.previousTimeUs = micros();
 }
+<<<<<<< HEAD
 
 void runHeadingPID(int baseSpeed)
+=======
+//Main
+void runEncoderPID(int baseSpeed)
+>>>>>>> Program_Track
 {
   const float KP = 3.0f;
   const float KI = 0.25f;

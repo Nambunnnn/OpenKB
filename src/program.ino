@@ -340,7 +340,7 @@ void encoderRun(){
   runForwardPIDForEncoderCounts(50, ENCODER_COUNTS_PER_WHEEL_LAP);
 }
 
-// Main functions
+// Main functions For Run
 void Go_Green(){
   linestop();
   right_turn();
