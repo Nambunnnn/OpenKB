@@ -1,14 +1,15 @@
 void runfd(int motor1, int motor2);
 
-struct EncoderPIDState
+struct HeadingPIDState
 {
+  float integral;
   float previousError;
   float filteredErrorRate;
   float currentBaseSpeed;
   unsigned long previousTimeUs;
 };
 
-static EncoderPIDState encoderPID = {0.0f, 0.0f, 0.0f, 0};
+static EncoderPIDState encoderPID = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
 static long encoderPIDStartDifference = 0;
 
 static void readWheelEncoderCounts(long &leftCount, long &rightCount)
@@ -25,7 +26,7 @@ static int encoderApproachSpeed(int targetSpeed, long countsRemaining, long targ
     return 0;
 
   const int direction = (targetSpeed < 0) ? -1 : 1;
-  const int speedMagnitude = min(abs(targetSpeed), 100);
+  const int speedMagnitude = min(abs(targetSpeed), 60);
   const int minimumSpeed = min(speedMagnitude, 18);
   const long decelerationCounts = min(targetCounts, (long)speedMagnitude * 2L);
   if (decelerationCounts <= 0 || countsRemaining >= decelerationCounts)
@@ -58,47 +59,51 @@ void resetEncoderPID()
   long rightCount;
   readWheelEncoderCounts(leftCount, rightCount);
   encoderPIDStartDifference = rightCount - leftCount;
+  encoderPID.integral = 0.0f;
   encoderPID.previousError = 0.0f;
   encoderPID.filteredErrorRate = 0.0f;
   encoderPID.currentBaseSpeed = 0.0f;
+  encoderPID.currentCorrection = 0.0f;
   encoderPID.previousTimeUs = micros();
 }
 
 // Retain the former API so existing callers can transition without breaking.
 void resetHeadingPID(float targetYaw)
 {
-  (void)targetYaw;
-  resetEncoderPID();
+  headingPID.targetYaw = targetYaw;
+  headingPID.integral = 0.0f;
+  headingPID.filteredGyro = 0.0f;
+  headingPID.currentBaseSpeed = 0.0f;
+  headingPID.currentCorrection = 0.0f;
+  headingPID.previousTimeUs = micros();
 }
 
-void runEncoderPID(int baseSpeed)
+void runHeadingPID(int baseSpeed)
 {
-  const float PROPORTIONAL_GAIN = 1.2f;
-  const float DERIVATIVE_GAIN = 0.006f;
-  const float MOTOR_SPEED_LIMIT = 100.0f;
-  const float MAX_CORRECTION = 20.0f;
-  const float CORRECTION_SPEED_RATIO = 0.40f;
-  const float ERROR_DEADBAND = 1.0f;
-  const float ACCELERATION_PER_SECOND = 180.0f;
-  const float ERROR_FILTER_SECONDS = 0.05f;
-  // The previous steering polarity caused a hard left turn on this robot.
-  // Change to +1 only if testing shows that it now corrects in the wrong direction.
-  const float STEERING_SIGN = -1.0f;
-  const unsigned long CONTROL_INTERVAL_US = 10000UL;
+  const float KP = 2.0f;
+  const float KI = 0.1f;
+  const float KD = 0.015f;
+  const float MOTOR_SPEED_LIMIT = 60.0f;
+  const float MAX_CORRECTION = 14.0f;
+  const float CORRECTION_SPEED_RATIO = 0.25f;
+  const float INTEGRAL_LIMIT = 4.0f;
+  const float ERROR_DEADBAND = 0.5f;
+  const float ACCEL_LIMIT = 300.0f;
+  const float ERROR_RATE_FILTER_SECONDS = 0.05f;
+  const unsigned long LOOP_US = 10000UL;
 
   const unsigned long nowUs = micros();
-  const unsigned long elapsedUs = nowUs - encoderPID.previousTimeUs;
-  if (elapsedUs < CONTROL_INTERVAL_US)
+  if (nowUs - encoderPID.previousTimeUs < LOOP_US)
     return;
 
-  float dt = elapsedUs / 1000000.0f;
+  float dt = (nowUs - encoderPID.previousTimeUs) / 1000000.0f;
   encoderPID.previousTimeUs = nowUs;
   dt = constrain(dt, 0.005f, 0.05f);
+  mpu.update();
 
-  const float targetSpeed = constrain((float)baseSpeed, -MOTOR_SPEED_LIMIT, MOTOR_SPEED_LIMIT);
-  const float maxSpeedChange = ACCELERATION_PER_SECOND * dt;
-  encoderPID.currentBaseSpeed += constrain(targetSpeed - encoderPID.currentBaseSpeed,
-                                           -maxSpeedChange, maxSpeedChange);
+  const float requestedSpeed = constrain((float)baseSpeed, -MOTOR_SPEED_LIMIT, MOTOR_SPEED_LIMIT);
+  const float maxSpeedChange = ACCEL_LIMIT * dt;
+  encoderPID.currentBaseSpeed += constrain(requestedSpeed - encoderPID.currentBaseSpeed, -maxSpeedChange, maxSpeedChange);
 
   long leftCount;
   long rightCount;
@@ -108,24 +113,23 @@ void runEncoderPID(int baseSpeed)
     error = 0.0f;
 
   const float errorRate = (error - encoderPID.previousError) / dt;
-  const float filterAmount = dt / (ERROR_FILTER_SECONDS + dt);
-  encoderPID.filteredErrorRate += filterAmount * (errorRate - encoderPID.filteredErrorRate);
+  const float filterAlpha = dt / (ERROR_RATE_FILTER_SECONDS + dt);
+  encoderPID.filteredErrorRate += filterAlpha * (errorRate - encoderPID.filteredErrorRate);
   encoderPID.previousError = error;
 
-  const float correctionLimit = fminf(MAX_CORRECTION,
-                                      fabsf(encoderPID.currentBaseSpeed) * CORRECTION_SPEED_RATIO);
-  const float correction = constrain(PROPORTIONAL_GAIN * error +
-                                          DERIVATIVE_GAIN * encoderPID.filteredErrorRate,
-                                      -correctionLimit, correctionLimit);
-
-  // Motor 1 is the left wheel and motor 2 is the right wheel.
   const float direction = (encoderPID.currentBaseSpeed < 0.0f) ? -1.0f : 1.0f;
-  const float steeringCorrection = STEERING_SIGN * direction * correction;
-  const int leftSpeed = (int)lroundf(constrain(encoderPID.currentBaseSpeed + steeringCorrection,
-                                               -MOTOR_SPEED_LIMIT, MOTOR_SPEED_LIMIT));
-  const int rightSpeed = (int)lroundf(constrain(encoderPID.currentBaseSpeed - steeringCorrection,
-                                                -MOTOR_SPEED_LIMIT, MOTOR_SPEED_LIMIT));
-  runfd(leftSpeed, rightSpeed);
+  const float correctionLimit = fminf(MAX_CORRECTION, fabsf(encoderPID.currentBaseSpeed) * CORRECTION_SPEED_RATIO);
+  const float pTerm = KP * error;
+  const float dTerm = KD * encoderPID.filteredErrorRate;
+  const float unsaturated = pTerm + encoderPID.integral + dTerm;
+  if (fabsf(unsaturated) < correctionLimit || (unsaturated * error) < 0.0f)
+    encoderPID.integral = constrain(encoderPID.integral + KI * error * dt, -INTEGRAL_LIMIT, INTEGRAL_LIMIT);
+  encoderPID.currentCorrection = constrain(pTerm + encoderPID.integral + dTerm, -correctionLimit, correctionLimit);
+
+  const float signedCorrection = direction * encoderPID.currentCorrection;
+  const int rightSpeed = (int)lroundf(constrain(encoderPID.currentBaseSpeed - signedCorrection, -MOTOR_SPEED_LIMIT, MOTOR_SPEED_LIMIT));
+  const int leftSpeed = (int)lroundf(constrain(encoderPID.currentBaseSpeed + signedCorrection, -MOTOR_SPEED_LIMIT, MOTOR_SPEED_LIMIT));
+  runfd(rightSpeed - 2, leftSpeed);
 }
 
 void runHeadingPID(int baseSpeed)
@@ -135,22 +139,15 @@ void runHeadingPID(int baseSpeed)
 
 void runblock_encoder()
 {
-  noInterrupts();
   left_wheel_pulse_count = 0;
   right_wheel_pulse_count = 0;
-  interrupts();
-  resetEncoderPID();
 
-  long leftCount;
-  long rightCount;
-  while (true)
+  do
   {
-    readWheelEncoderCounts(leftCount, rightCount);
-    if ((leftCount + rightCount) / 2 >= ENCODER_COUNTS_PER_WHEEL_LAP)
-      break;
-    runEncoderPID(encoderApproachSpeed(60, ENCODER_COUNTS_PER_WHEEL_LAP - (leftCount + rightCount) / 2,
-                                       ENCODER_COUNTS_PER_WHEEL_LAP));
-  }
+    runfd(54, 51); // delay(2);
+    Serial.print("Pulse1:");
+    Serial.println(left_wheel_pulse_count);
+  } while (left_wheel_pulse_count < 120); // ล้อหมุน  1  รอบ  = 120
 
   ao();
   // ikb.motor(1, 1, 0); ikb.motor(2, 1, 0);  ao();
@@ -165,11 +162,13 @@ void goback_encoder(int goback) // ถอยหลังโดยใช้อน
   }
 
   ao();
+  mpu.update();
+  resetHeadingPID(mpu.getAngleZ());
+
   noInterrupts();
   left_wheel_pulse_count = 0;
   right_wheel_pulse_count = 0;
   interrupts();
-  resetEncoderPID();
 
   unsigned long lastLog = millis();
   long leftCount = 0;
@@ -185,8 +184,7 @@ void goback_encoder(int goback) // ถอยหลังโดยใช้อน
     if ((leftCount + rightCount) / 2 >= goback)
       break;
 
-    const long countsRemaining = goback - (leftCount + rightCount) / 2;
-    runEncoderPID(encoderApproachSpeed(-60, countsRemaining, goback));
+    runHeadingPID(-60);
 
     if (millis() - lastLog >= 100)
     {
@@ -218,11 +216,13 @@ void run_encoder(int wheel_count, int baseSpeed) // wheel_count is an encoder-pu
   const int boundedBaseSpeed = constrain(baseSpeed, 1, 100);
 
   ao();
+  mpu.update();
+  resetHeadingPID(mpu.getAngleZ());
+
   noInterrupts();
   left_wheel_pulse_count = 0;
   right_wheel_pulse_count = 0;
   interrupts();
-  resetEncoderPID();
 
   unsigned long lastDisplayTime = millis();
   long leftCount = 0;
@@ -235,13 +235,19 @@ void run_encoder(int wheel_count, int baseSpeed) // wheel_count is an encoder-pu
 
   while (true)
   {
-    readWheelEncoderCounts(leftCount, rightCount);
+    mpu.update();
+
+    // Snapshot both ISR counters together, then use their average for distance.
+    noInterrupts();
+    leftCount = left_wheel_pulse_count;
+    rightCount = right_wheel_pulse_count;
+    interrupts();
 
     const long averageCount = (leftCount + rightCount) / 2;
     if (averageCount >= wheel_count)
       break;
     const long countsRemaining = wheel_count - averageCount;
-    runEncoderPID(encoderApproachSpeed(boundedBaseSpeed, countsRemaining, wheel_count));
+    runEncoderPID(encoderApproachSpeed((int)BASE_SPEED, countsRemaining, wheel_count));
 
     const unsigned long now = millis();
     if (now - lastDisplayTime >= 100)
@@ -283,25 +289,18 @@ void run_encoder_laps(float laps)
 
 void run_encoder2(int wheel_count)
 {
-  noInterrupts();
+  mpu.update();
   left_wheel_pulse_count = 0;
   right_wheel_pulse_count = 0;
-  interrupts();
-  resetEncoderPID();
+  resetHeadingPID(mpu.getAngleZ());
 
-  long leftCount;
-  long rightCount;
-  while (true)
+  do
   {
     readport();
-    readWheelEncoderCounts(leftCount, rightCount);
-    if ((leftCount + rightCount) / 2 >= wheel_count)
-      break;
-    const long countsRemaining = wheel_count - (leftCount + rightCount) / 2;
-    runEncoderPID(encoderApproachSpeed(60, countsRemaining, wheel_count));
+    runHeadingPID(60);
     Serial.print("Pulse1:");
-    Serial.println(leftCount);
-  }
+    Serial.println(left_wheel_pulse_count);
+  } while ((right_wheel_pulse_count < wheel_count)); // ล้อหมุน  1  รอบ  = 120    &&  ( port1 > ref1 && port2 > ref2 )
 
   // ao();
   ikb.motor(1, 1, 0);
@@ -312,36 +311,34 @@ void run_encoder2(int wheel_count)
 
 void run_encoder3(int speed_3, int wheel_count) // สำหรับ กำหนดความเร็วและวิ่งตามระยะทางโดยencoder ถอยหลังแล้วหยุด
 {
-  if (wheel_count <= 0 || speed_3 <= 0)
-  {
-    ao();
-    return;
-  }
-
-  noInterrupts();
+  mpu.update();
   left_wheel_pulse_count = 0;
   right_wheel_pulse_count = 0;
-  interrupts();
-  resetEncoderPID();
+  resetHeadingPID(mpu.getAngleZ());
+  int direct_degree3 = 1000;
 
-  long leftCount;
-  long rightCount;
-  while (true)
+  do
   {
     readport();
-    readWheelEncoderCounts(leftCount, rightCount);
-    if ((leftCount + rightCount) / 2 >= wheel_count)
-      break;
-    const long countsRemaining = wheel_count - (leftCount + rightCount) / 2;
-    runEncoderPID(encoderApproachSpeed(speed_3, countsRemaining, wheel_count));
-  }
+    runHeadingPID(speed_3);
+
+    /*------โค้ดเดิม ------
+
+        //runfd(50,51); //delay(2);
+  if(( direct_degree3 >= 999  ) && ( direct_degree3 <= 1001  ) )  {runfd(speed_3,speed_3); }    //  runfd(60,61 );
+  //else if( direct_degree <= 1002  ) {runfd(50, 51);  }
+  else if( direct_degree3 > 1001 ) {runfd(speed_3+10, speed_3);  }   // {runfd(65, 25);  } runfd(65, 51);    //direct_degree มากกว่า 1000  หุ่นเยนต์ซ้าย
+  else if( direct_degree3 < 999  ) {runfd(speed_3, speed_3+10); }  // มอเตอร์ซ้ายช้า //runfd(50, 65); //direct_degree มากกว่า 1000  หุ่นยนต์ขวา
+  //Serial.print("Pulse1:");
+  //Serial.println(left_wheel_pulse_count);
+
+  */
+  } while ((right_wheel_pulse_count < wheel_count)); // ล้อหมุน  1  รอบ  = 120    &&  ( port1 > ref1 && port2 > ref2 )
 
   // ao();
   ikb.motor(1, 1, 0);
   ikb.motor(2, 1, 0); // ao();
   delay(30);
-  linestop();
-  ao();
   ////////----------------------------------------------------------------------------------------------
   /*
           // กำหนดค่า Kp สำหรับจูนความนิ่ง (ถ้าส่ายให้ลด ถ้าไม่แก้ให้เพิ่ม)
@@ -399,6 +396,34 @@ void run_encoder3(int speed_3, int wheel_count) // สำหรับ กำห�
 
   //============== เจอเส้นดำ หลังถอยหลังแล้วตั้งลำ ==========================================
 
+  linestop();
+  ao();
+  yawAngle1 = mpu.getAngleZ();
+  unsigned long t2 = millis();
+
+  while (millis() - t2 < 1000) // time out 1 sec
+  {
+    mpu.update();
+    readport();
+    yawAngle2 = mpu.getAngleZ();
+    direct_degree3 = 1000 + (yawAngle2 - yawAngle1); // เข็มทิศ หมุนขวาค่าลด  หมุนซ้าย ค่าเพิ่ม
+
+    // runfd(50,51); //delay(2);
+    if ((direct_degree3 >= 999) && (direct_degree3 <= 1001))
+    {
+      ao();
+      break;
+    }
+    else if (direct_degree3 > 1001)
+    {
+      ikb.motor(2, 2, 25);
+    }
+    else if (direct_degree3 < 999)
+    {
+      ikb.motor(2, 1, 30);
+    }
+  }
+
   ao();
 }
 
@@ -406,27 +431,14 @@ void run_encoder3(int speed_3, int wheel_count) // สำหรับ กำห�
 
 void run_encoder_headingPID(int baseSpeed, int wheel_count)
 {
-  if (wheel_count <= 0)
-  {
-    ao();
-    return;
-  }
-
-  noInterrupts();
+  mpu.update();
   left_wheel_pulse_count = 0;
   right_wheel_pulse_count = 0;
-  interrupts();
-  resetEncoderPID();
+  resetHeadingPID(calibrateYaw());
 
-  long leftCount;
-  long rightCount;
-  while (true)
+  while (((left_wheel_pulse_count + right_wheel_pulse_count) / 2) < wheel_count)
   {
-    readWheelEncoderCounts(leftCount, rightCount);
-    if ((leftCount + rightCount) / 2 >= wheel_count)
-      break;
-    const long countsRemaining = wheel_count - (leftCount + rightCount) / 2;
-    runEncoderPID(encoderApproachSpeed(baseSpeed, countsRemaining, wheel_count));
+    runHeadingPID(baseSpeed);
   }
 
   ao();
@@ -437,26 +449,40 @@ void run_encoder_headingPID(int baseSpeed, int wheel_count)
 
 void run_encoder_bridge(int wheel_count) ///  สำหรับขึ้นสะพาน
 {
-  noInterrupts();
+  mpu.update();
   left_wheel_pulse_count = 0;
   right_wheel_pulse_count = 0;
-  interrupts();
-  resetEncoderPID();
 
-  long leftCount;
-  long rightCount;
-  while (true)
+  yawAngle1 = mpu.getAngleZ();
+  // yawAngle = yawAngle - yawAngle;
+  yawAngle2 = 0;        // yawAngle = mpu6050.getAngleZ();
+  direct_degree = 1000; // set direct_degree เป็นค่าเริ่มต้น  1000
+
+  do
   {
+    mpu.update();
     readport();
-    readWheelEncoderCounts(leftCount, rightCount);
-    if ((leftCount + rightCount) / 2 >= wheel_count || !(port1 > ref1 && port2 > ref2))
-      break;
-    const long countsRemaining = wheel_count - (leftCount + rightCount) / 2;
-    runEncoderPID(encoderApproachSpeed(55, countsRemaining, wheel_count));
+    yawAngle2 = mpu.getAngleZ();
+    direct_degree = 1000 + (yawAngle2 - yawAngle1);
+
+    // runfd(50,51); //delay(2);
+    if ((direct_degree >= 999) && (direct_degree <= 1001))
+    {
+      runfd(55, 55);
+    }
+    // else if( direct_degree <= 1002  ) {runfd(50, 51);  }
+    else if (direct_degree > 1001)
+    {
+      runfd(55, 30);
+    } // runfd(65, 51);    //direct_degree มากกว่า 1000  หุ่นเบนซ้าย
+    else if (direct_degree < 999)
+    {
+      runfd(30, 55);
+    } // runfd(50, 65); //direct_degree มากกว่า 1000  หุ่นเบนขวา
 
     Serial.print("Pulse1:");
-    Serial.println(leftCount);
-  }
+    Serial.println(left_wheel_pulse_count);
+  } while ((left_wheel_pulse_count < wheel_count) && (port1 > ref1 && port2 > ref2)); // ล้อหมุน  1  รอบ  = 120
 
   ao();
   // ikb.motor(1, 1, 0); ikb.motor(2, 1, 0);  ao();
@@ -465,26 +491,39 @@ void run_encoder_bridge(int wheel_count) ///  สำหรับขึ้นส�
 /////////////////////////////////////////////////////////////////
 void run_encoder_ranad(int speed_con, int wheel_count) // สำหรับ ถอยหลังข้ามทางตะเกียบ
 {
-  noInterrupts();
+  mpu.update();
   left_wheel_pulse_count = 0;
   right_wheel_pulse_count = 0;
-  interrupts();
-  resetEncoderPID();
 
-  long leftCount;
-  long rightCount;
-  while (true)
+  yawAngle1 = mpu.getAngleZ();
+  // yawAngle = yawAngle - yawAngle;
+  yawAngle2 = 0;        // yawAngle = mpu6050.getAngleZ();
+  direct_degree = 1000; // set direct_degree เป็นค่าเริ่มต้น  1000
+
+  do
   {
+    mpu.update();
     readport();
-    readWheelEncoderCounts(leftCount, rightCount);
-    if ((leftCount + rightCount) / 2 >= wheel_count)
-      break;
-    const long countsRemaining = wheel_count - (leftCount + rightCount) / 2;
-    runEncoderPID(encoderApproachSpeed(speed_con, countsRemaining, wheel_count));
+    yawAngle2 = mpu.getAngleZ();
+    direct_degree = 1000 + (yawAngle2 - yawAngle1); // เข็มทิศ หมุนขวาค่าลด  หมุนซ้าย ค่าเพิ่ม
 
+    // runfd(50,51); //delay(2);
+    if ((direct_degree >= 999) && (direct_degree <= 1001))
+    {
+      runfd(speed_con, speed_con + 1);
+    } //  runfd(60,61 );
+    // else if( direct_degree <= 1002  ) {runfd(50, 51);  }
+    else if (direct_degree > 1001)
+    {
+      runfd(speed_con + 20, speed_con);
+    } // {runfd(65, 25);  } runfd(65, 51);    //direct_degree มากกว่า 1000  หุ่นเยนต์ซ้าย
+    else if (direct_degree < 999)
+    {
+      runfd(speed_con, speed_con + 20);
+    } // runfd(50, 65); //direct_degree มากกว่า 1000  หุ่นยนต์ขวา
     Serial.print("Pulse1:");
-    Serial.println(leftCount);
-  }
+    Serial.println(left_wheel_pulse_count);
+  } while ((right_wheel_pulse_count < wheel_count)); // ล้อหมุน  1  รอบ  = 120    &&  ( port1 > ref1 && port2 > ref2 )
 
   // ao();
   ikb.motor(1, 1, 0);
@@ -494,8 +533,8 @@ void run_encoder_ranad(int speed_con, int wheel_count) // สำหรับ ถ
 ////////////////////////////////////////////////////////////////////
 
 // Each wheel travels about half the single-wheel pivot distance for a center turn.
-const float RIGHT_COUNTS_PER_90_DEGREE_TURN = 143.0f;
-const float LEFT_COUNTS_PER_90_DEGREE_TURN = 143.0f;
+const float RIGHT_COUNTS_PER_90_DEGREE_TURN = 138.0f;
+const float LEFT_COUNTS_PER_90_DEGREE_TURN = 138.0f;
 
 void turnEncoderDegrees(int degrees, bool turnRight)
 {
@@ -509,55 +548,61 @@ void turnEncoderDegrees(int degrees, bool turnRight)
   }
 
   ao();
+  mpu.update();
+  const float startingYaw = mpu.getAngleZ();
+
   noInterrupts();
   left_wheel_pulse_count = 0;
   right_wheel_pulse_count = 0;
   interrupts();
 
   const unsigned long turnStart = millis();
-  const unsigned long timeoutMs = (unsigned long)max(4000, targetCounts * 40);
+  const unsigned long timeoutMs = (unsigned long)max(3000, targetCounts * 100);
+  const long encoderSafetyLimit = targetCounts + targetCounts / 2;
   long leftCount = 0;
   long rightCount = 0;
-  bool reachedTarget = false;
 
   while (millis() - turnStart < timeoutMs)
   {
-    readWheelEncoderCounts(leftCount, rightCount);
-    const long averageCount = (leftCount + rightCount) / 2;
-    const long countsRemaining = targetCounts - averageCount;
-    if (countsRemaining <= 0)
-    {
-      reachedTarget = true;
-      break;
-    }
+    // The gyro measures each turn relative to its own start, so small encoder
+    // slip does not accumulate into larger errors across repeated turns.
+    mpu.update();
 
-    const int turnSpeed = turnEncoderApproachSpeed(countsRemaining, targetCounts);
-    const float balance = constrain((float)(rightCount - leftCount) * 0.35f, -8.0f, 8.0f);
-    const int rightSpeed = (int)constrain(turnSpeed - balance, 0, 70);
-    const int leftSpeed = (int)constrain(turnSpeed + balance, 0, 70);
+    noInterrupts();
+    leftCount = left_wheel_pulse_count;
+    rightCount = right_wheel_pulse_count;
+    interrupts();
+
+    const long averageCount = (leftCount + rightCount) / 2;
+    const float turnedDegrees = fabsf(mpu.getAngleZ() - startingYaw);
+    const float remainingDegrees = targetDegrees - turnedDegrees;
+    if (remainingDegrees <= 0.5f || averageCount >= encoderSafetyLimit)
+      break;
+
+    // Keep strong pivot power, tapering as the gyro-measured angle approaches target.
+    const float gyroRate = fabsf(mpu.getGyroZ());
+    const int baseSpeed = (int)constrain(remainingDegrees * 3.0f - gyroRate * 0.08f, 24.0f, 70.0f);
+
+    // Keep both wheels close in pulse count so the pivot stays balanced.
+    const float balance = constrain((float)(leftCount - rightCount) * 0.35f, -8.0f, 8.0f);
+    const int rightSpeed = (int)constrain(baseSpeed + balance, 20.0f, 70.0f);
+    const int leftSpeed = (int)constrain(baseSpeed - balance, 20.0f, 70.0f);
 
     if (turnRight)
     {
-      ikb.motor(1, 1, leftSpeed);
-      ikb.motor(2, 2, rightSpeed);
+      ikb.motor(1, 1, rightSpeed);
+      ikb.motor(2, 2, leftSpeed);
     }
     else
     {
-      ikb.motor(1, 2, leftSpeed);
-      ikb.motor(2, 1, rightSpeed);
+      ikb.motor(1, 2, rightSpeed);
+      ikb.motor(2, 1, leftSpeed);
     }
 
     delay(5);
   }
 
   ao();
-  if (!reachedTarget)
-  {
-    Serial.print("Encoder turn timed out, left/right counts: ");
-    Serial.print(leftCount);
-    Serial.print(" / ");
-    Serial.println(rightCount);
-  }
 }
 
 void turnEncoderRight(int degrees)
