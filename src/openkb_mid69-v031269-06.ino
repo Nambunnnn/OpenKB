@@ -15,7 +15,11 @@ void LL_encoder(); // ประกาศล่วงหน้าสำหรั�
 void runfd(int motor1, int motor2);
 void resetHeadingPID(float targetYaw);
 void runHeadingPID(int baseSpeed);
+<<<<<<< HEAD
 void run_encoder(int wheel_count, int baseSpeed);
+=======
+void turnGyroDegrees(float degrees, bool turnRight);
+>>>>>>> Program_Track
 
 ///////  ตัวแปร สวิตช์ sw3  /////////////////////////////////////
 #define _sw3 23
@@ -385,8 +389,6 @@ void linestop()
 
   goback_encoder(85); // ถอย หมุนครึ่งรอบล้อ  //45   goback_encoder(75);
 
-  // หยุดการทำงานหลังจากออกจากลูป
-
   ao();
 
 } // end linestop
@@ -484,18 +486,13 @@ void black_stop() /////วิ่งถอยหลัง เจอเส้น�
 
     else if ((port3 < ref3) && (port4 < ref4)) // เจอ ดำๆ  หยุด
     {
-      ikb.motor(1, 1, 0);
-      ikb.motor(2, 1, 0);
-      delay(10);
-      ikb.motor(1, 1, 40);
-      ikb.motor(2, 1, 41);
-      delay(50);
       ao();
       break;
     }
 
     else if ((port3 < ref3) || (port4 < ref4))
     {
+<<<<<<< HEAD
       ikb.motor(1, 1, 0);
       ikb.motor(2, 1, 0);
       ikb.motor(1, 1, 40);
@@ -504,6 +501,10 @@ void black_stop() /////วิ่งถอยหลัง เจอเส้น�
       ao();
       while (1) // ตั้งลำ
 
+=======
+      bool sensorTurned = false;
+      while (1)
+>>>>>>> Program_Track
       {
         readport();
         if ((port3 > ref3) && (port4 > ref4)) /// ถ้าหลังเจอขวาๆ  ถอยหลัง
@@ -531,6 +532,29 @@ void black_stop() /////วิ่งถอยหลัง เจอเส้น�
           ao();
           break;
         }
+<<<<<<< HEAD
+=======
+        else if (!leftBlack && !rightBlack)
+        {
+          if (sensorTurned)
+          {
+            resetEncoderPID();
+            sensorTurned = false;
+          }
+          runEncoderPID(-20);
+        }
+        else
+        {
+          sensorTurned = true;
+          if (leftBlack)
+            runfd(-10, -30);
+          else
+            runfd(-30, -10);
+        }
+      }
+    }
+  }
+>>>>>>> Program_Track
 
       } // end while //ตั้งลำ
 

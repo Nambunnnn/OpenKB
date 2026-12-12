@@ -155,6 +155,8 @@ void turncompass_RR(float targetAngle) //  void turncompass_RR(int turndegree)
   mpu.update();
   float initialAngle = mpu.getAngleZ();
   float currentTurned = 0;
+  float previousTurned = 0;
+  unsigned long previousTimeUs = micros();
   const unsigned long turnStart = millis();
   const unsigned long turnTimeout = (unsigned long)max(3000.0f, target * 100.0f);
 
@@ -164,9 +166,12 @@ void turncompass_RR(float targetAngle) //  void turncompass_RR(int turndegree)
     currentTurned = mpu.getAngleZ() - initialAngle;
 
     const float error = target - fabsf(currentTurned);
-    const int approachSpeed = (int)constrain(error * 2.0f, 18.0f, 50.0f);
-    const int rampSpeed = min(50, 30 + (int)((millis() - turnStart) / 25));
-    const int speed = min(approachSpeed, rampSpeed);
+    const unsigned long nowUs = micros();
+    const float dt = constrain((nowUs - previousTimeUs) / 1000000.0f, 0.005f, 0.05f);
+    const float turnRate = fabsf(currentTurned - previousTurned) / dt;
+    previousTurned = currentTurned;
+    previousTimeUs = nowUs;
+    const int speed = (int)constrain(error * 2.0f - turnRate * 0.12f, 12.0f, 50.0f);
 
     if (targetAngle > 0)
     {
@@ -247,6 +252,8 @@ void turncompass_LL(float targetAngle) //   Ok  good   เลี้ยวซ้�
 
   float startAngle = mpu.getAngleZ(); // เก็บค่ามุมเริ่มต้นก่อนเลี้ยว
   float currentAngle = 0;
+  float previousAngle = 0;
+  unsigned long previousTimeUs = micros();
   const unsigned long turnStart = millis();
   const unsigned long turnTimeout = (unsigned long)max(3000.0f, target * 100.0f);
 
@@ -256,9 +263,12 @@ void turncompass_LL(float targetAngle) //   Ok  good   เลี้ยวซ้�
     currentAngle = mpu.getAngleZ() - startAngle;
 
     const float error = target - fabsf(currentAngle);
-    const int approachSpeed = (int)constrain(error * 2.0f, 18.0f, 50.0f);
-    const int rampSpeed = min(50, 30 + (int)((millis() - turnStart) / 25));
-    const int speed = min(approachSpeed, rampSpeed);
+    const unsigned long nowUs = micros();
+    const float dt = constrain((nowUs - previousTimeUs) / 1000000.0f, 0.005f, 0.05f);
+    const float turnRate = fabsf(currentAngle - previousAngle) / dt;
+    previousAngle = currentAngle;
+    previousTimeUs = nowUs;
+    const int speed = (int)constrain(error * 2.0f - turnRate * 0.12f, 12.0f, 50.0f);
 
     if (targetAngle > 0)
     {
