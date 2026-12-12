@@ -10,7 +10,14 @@ struct EncoderPIDState
   unsigned long previousTimeUs;
 };
 
+struct HeadingPIDState
+{
+  float targetYaw;
+  float filteredYawRate;
+};
+
 static EncoderPIDState encoderPID = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+static HeadingPIDState headingPID = {0.0f, 0.0f};
 static long encoderPIDStartDifference = 0;
 
 static void readWheelEncoderCounts(long &leftCount, long &rightCount)
@@ -39,21 +46,6 @@ static int encoderApproachSpeed(int targetSpeed, long countsRemaining, long targ
   return direction * approachSpeed;
 }
 
-static int turnEncoderApproachSpeed(long countsRemaining, long targetCounts)
-{
-  if (countsRemaining <= 0 || targetCounts <= 0)
-    return 0;
-
-  const int minimumSpeed = 14;
-  const int maximumSpeed = 75;
-  const long decelerationCounts = min(targetCounts, (long)(maximumSpeed * 1.2f));
-  if (countsRemaining >= decelerationCounts)
-    return maximumSpeed;
-
-  const float fade = (float)countsRemaining / (float)decelerationCounts;
-  return minimumSpeed + (int)lroundf((maximumSpeed - minimumSpeed) * fade);
-}
-
 void resetEncoderPID()
 {
   long leftCount;
@@ -66,26 +58,34 @@ void resetEncoderPID()
   encoderPID.currentBaseSpeed = 0.0f;
   encoderPID.currentCorrection = 0.0f;
   encoderPID.previousTimeUs = micros();
+
+  mpu.update();
+  headingPID.targetYaw = mpu.getAngleZ();
+  headingPID.filteredYawRate = 0.0f;
 }
 
-// Retain the former API so existing callers can transition without breaking.
 void resetHeadingPID(float targetYaw)
 {
-  (void)targetYaw;
   resetEncoderPID();
+  headingPID.targetYaw = targetYaw;
 }
-//Main
+
 void runEncoderPID(int baseSpeed)
 {
-  const float KP = 3.0f;
-  const float KI = 0.25f;
-  const float KD = 0.03f;
+  const float ENCODER_KP = 3.5f;
+  const float ENCODER_KI = 0.08f;
+  const float ENCODER_KD = 0.03f;
+  const float HEADING_KP = 1.8f;
+  const float HEADING_KD = 0.15f;
   const float MOTOR_SPEED_LIMIT = 60.0f;
-  const float MAX_CORRECTION = 14.0f;
-  const float CORRECTION_SPEED_RATIO = 0.25f;
-  const float INTEGRAL_LIMIT = 4.0f;
-  const float ERROR_DEADBAND = 0.5f;
-  const float ACCEL_LIMIT = 300.0f;
+  const float MAX_ENCODER_CORRECTION = 10.0f;
+  const float MAX_HEADING_CORRECTION = 14.0f;
+  const float MAX_TOTAL_CORRECTION = 20.0f;
+  const float CORRECTION_SPEED_RATIO = 0.30f;
+  const float INTEGRAL_LIMIT = 2.0f;
+  const float ERROR_DEADBAND = 1.0f;
+  const float ACCELERATION_RATE = 900.0f;
+  const float DECELERATION_RATE = 450.0f;
   const float ERROR_RATE_FILTER_SECONDS = 0.05f;
   const unsigned long LOOP_US = 10000UL;
 
@@ -98,14 +98,17 @@ void runEncoderPID(int baseSpeed)
   dt = constrain(dt, 0.005f, 0.05f);
 
   const float requestedSpeed = constrain((float)baseSpeed, -MOTOR_SPEED_LIMIT, MOTOR_SPEED_LIMIT);
-  const float maxSpeedChange = ACCEL_LIMIT * dt;
+  const bool accelerating = requestedSpeed * encoderPID.currentBaseSpeed >= 0.0f &&
+                            fabsf(requestedSpeed) > fabsf(encoderPID.currentBaseSpeed);
+  const float rampRate = accelerating ? ACCELERATION_RATE : DECELERATION_RATE;
+  const float maxSpeedChange = rampRate * dt;
   encoderPID.currentBaseSpeed += constrain(requestedSpeed - encoderPID.currentBaseSpeed, -maxSpeedChange, maxSpeedChange);
 
   long leftCount;
   long rightCount;
   readWheelEncoderCounts(leftCount, rightCount);
   float error = (float)(rightCount - leftCount - encoderPIDStartDifference);
-  if (fabsf(error) < ERROR_DEADBAND)
+  if (fabsf(error) <= ERROR_DEADBAND)
     error = 0.0f;
 
   const float errorRate = (error - encoderPID.previousError) / dt;
@@ -113,19 +116,49 @@ void runEncoderPID(int baseSpeed)
   encoderPID.filteredErrorRate += filterAlpha * (errorRate - encoderPID.filteredErrorRate);
   encoderPID.previousError = error;
 
-  const float direction = (encoderPID.currentBaseSpeed < 0.0f) ? -1.0f : 1.0f;
-  const float correctionLimit = fminf(MAX_CORRECTION, fabsf(encoderPID.currentBaseSpeed) * CORRECTION_SPEED_RATIO);
-  const float pTerm = KP * error;
-  const float dTerm = KD * encoderPID.filteredErrorRate;
-  const float unsaturated = pTerm + encoderPID.integral + dTerm;
-  if (fabsf(unsaturated) < correctionLimit || (unsaturated * error) < 0.0f)
-    encoderPID.integral = constrain(encoderPID.integral + KI * error * dt, -INTEGRAL_LIMIT, INTEGRAL_LIMIT);
-  encoderPID.currentCorrection = constrain(pTerm + encoderPID.integral + dTerm, -correctionLimit, correctionLimit);
+  mpu.update();
+  float headingError = mpu.getAngleZ() - headingPID.targetYaw;
+  while (headingError > 180.0f)
+    headingError -= 360.0f;
+  while (headingError < -180.0f)
+    headingError += 360.0f;
+  if (fabsf(headingError) < 0.6f)
+    headingError = 0.0f;
+  const float headingRateAlpha = dt / (0.05f + dt);
+  headingPID.filteredYawRate += headingRateAlpha *
+                                (mpu.getGyroZ() - headingPID.filteredYawRate);
+  const float headingRate = headingPID.filteredYawRate;
 
-  const float signedCorrection = direction * encoderPID.currentCorrection;
-  const int rightSpeed = (int)lroundf(constrain(encoderPID.currentBaseSpeed - signedCorrection, -MOTOR_SPEED_LIMIT, MOTOR_SPEED_LIMIT));
-  const int leftSpeed = (int)lroundf(constrain(encoderPID.currentBaseSpeed + signedCorrection, -MOTOR_SPEED_LIMIT, MOTOR_SPEED_LIMIT));
-  runfd(rightSpeed - 2, leftSpeed);
+  const float direction = (encoderPID.currentBaseSpeed < 0.0f) ? -1.0f : 1.0f;
+  const float encoderCorrectionLimit = fminf(MAX_ENCODER_CORRECTION,
+                                              fabsf(encoderPID.currentBaseSpeed) * CORRECTION_SPEED_RATIO);
+  const float encoderPTerm = ENCODER_KP * error;
+  const float encoderDTerm = ENCODER_KD * encoderPID.filteredErrorRate;
+  const float encoderUnsaturated = encoderPTerm + encoderPID.integral + encoderDTerm;
+  if (fabsf(encoderUnsaturated) < encoderCorrectionLimit || (encoderUnsaturated * error) < 0.0f)
+    encoderPID.integral = constrain(encoderPID.integral + ENCODER_KI * error * dt,
+                                    -INTEGRAL_LIMIT, INTEGRAL_LIMIT);
+  encoderPID.currentCorrection = constrain(encoderPTerm + encoderPID.integral + encoderDTerm,
+                                           -encoderCorrectionLimit, encoderCorrectionLimit);
+
+  const float headingPTerm = HEADING_KP * headingError;
+  const float headingCorrection = constrain(headingPTerm + HEADING_KD * headingRate,
+                                            -MAX_HEADING_CORRECTION, MAX_HEADING_CORRECTION);
+  const float totalCorrectionLimit = fminf(MAX_TOTAL_CORRECTION,
+                                            fabsf(encoderPID.currentBaseSpeed) * 0.45f);
+  const float signedCorrection = direction *
+                                constrain(encoderPID.currentCorrection - headingCorrection,
+                                           -totalCorrectionLimit, totalCorrectionLimit);
+  float rightSpeed = encoderPID.currentBaseSpeed - signedCorrection;
+  float leftSpeed = encoderPID.currentBaseSpeed + signedCorrection;
+  const float peakSpeed = fmaxf(fabsf(rightSpeed), fabsf(leftSpeed));
+  if (peakSpeed > MOTOR_SPEED_LIMIT)
+  {
+    const float scale = MOTOR_SPEED_LIMIT / peakSpeed;
+    rightSpeed *= scale;
+    leftSpeed *= scale;
+  }
+  runfd((int)lroundf(rightSpeed) - 2, (int)lroundf(leftSpeed));
 }
 
 void runHeadingPID(int baseSpeed)
@@ -254,7 +287,6 @@ void run_encoder(int wheel_count) // wheel_count is an encoder-pulse target, not
       matrix.writeDisplay();
       lastDisplayTime = now;
     }
-
   }
 
   ao();
@@ -488,52 +520,59 @@ void run_encoder_ranad(int speed_con, int wheel_count) // สำหรับ ถ
 }
 ////////////////////////////////////////////////////////////////////
 
-// Estimated from 286 counts producing about 110 degrees in a one-wheel turn.
-// Opposite-wheel pivoting needs about half that travel from each wheel.
-const float RIGHT_COUNTS_PER_90_DEGREE_TURN = 117.0f;
-const float LEFT_COUNTS_PER_90_DEGREE_TURN = 117.0f;
-
-void turnEncoderDegrees(int degrees, bool turnRight)
+static void setPivotTurn(bool turnRight, int speed)
 {
-  const float targetDegrees = (float)abs(degrees);
-  const float countsPer90Degrees = turnRight ? RIGHT_COUNTS_PER_90_DEGREE_TURN : LEFT_COUNTS_PER_90_DEGREE_TURN;
-  const int targetCounts = (int)(targetDegrees * countsPer90Degrees / 90.0f + 0.5f);
-  if (targetCounts <= 0)
+  if (speed <= 0)
+  {
+    ikb.motor(1, 1, 0);
+    ikb.motor(2, 1, 0);
+    return;
+  }
+
+  if (turnRight)
+  {
+    ikb.motor(1, 1, speed);
+    ikb.motor(2, 2, speed);
+  }
+  else
+  {
+    ikb.motor(1, 2, speed);
+    ikb.motor(2, 1, speed);
+  }
+}
+
+void turnGyroDegrees(float degrees, bool turnRight)
+{
+  const float targetDegrees = fabsf(degrees);
+  if (targetDegrees < 0.5f)
   {
     ao();
     return;
   }
 
   ao();
-  delay(100);
-  noInterrupts();
-  left_wheel_pulse_count = 0;
-  right_wheel_pulse_count = 0;
-  interrupts();
+  delay(200);
+  mpu.update();
+  float previousYaw = mpu.getAngleZ();
+  float turnedDegrees = 0.0f;
+  float turnSign = 0.0f;
 
   const unsigned long turnStart = millis();
-  const unsigned long timeoutMs = (unsigned long)max(4000, targetCounts * 40);
-  const float TURN_ACCELERATION_PER_SECOND = 240.0f;
-  const float TURN_MAX_MOTOR_SPEED = 75.0f;
-  const float WHEEL_BALANCE_GAIN = 0.5f;
+  const unsigned long timeoutMs = (unsigned long)max(5000.0f, targetDegrees * 100.0f + 3000.0f);
   const unsigned long CONTROL_INTERVAL_US = 10000UL;
-  float currentTurnSpeed = 0.0f;
+  const float TURN_KP = 2.2f;
+  const float TURN_MIN_SPEED = 16.0f;
+  const float TURN_MAX_SPEED = 75.0f;
+  const float TURN_TOLERANCE = 1.2f;
+  const float TURN_ACCELERATION_RATE = 1200.0f;
+  const float TURN_DECELERATION_RATE = 1500.0f;
+  const float BRAKE_LEAD_SECONDS = 0.04f;
   unsigned long previousTimeUs = micros();
-  long leftCount = 0;
-  long rightCount = 0;
+  float currentTurnSpeed = 0.0f;
   bool reachedTarget = false;
 
   while (millis() - turnStart < timeoutMs)
   {
-    readWheelEncoderCounts(leftCount, rightCount);
-    const long countsCompleted = min(leftCount, rightCount);
-    const long countsRemaining = targetCounts - countsCompleted;
-    if (countsRemaining <= 0)
-    {
-      reachedTarget = true;
-      break;
-    }
-
     const unsigned long nowUs = micros();
     const unsigned long elapsedUs = nowUs - previousTimeUs;
     if (elapsedUs < CONTROL_INTERVAL_US)
@@ -543,38 +582,65 @@ void turnEncoderDegrees(int degrees, bool turnRight)
     }
 
     previousTimeUs = nowUs;
-    const float dt = constrain(elapsedUs / 1000000.0f, 0.005f, 0.05f);
-    const float requestedSpeed = (float)turnEncoderApproachSpeed(countsRemaining, targetCounts);
-    const float maxSpeedChange = TURN_ACCELERATION_PER_SECOND * dt;
-    currentTurnSpeed += constrain(requestedSpeed - currentTurnSpeed,
-                                  -maxSpeedChange, maxSpeedChange);
-    const float balance = constrain((leftCount - rightCount) * WHEEL_BALANCE_GAIN,
-                                    -currentTurnSpeed * 0.5f, currentTurnSpeed * 0.5f);
-    const int leftSpeed = (int)lroundf(constrain(currentTurnSpeed - balance,
-                                                  0.0f, TURN_MAX_MOTOR_SPEED));
-    const int rightSpeed = (int)lroundf(constrain(currentTurnSpeed + balance,
-                                                   0.0f, TURN_MAX_MOTOR_SPEED));
+    mpu.update();
+    const float currentYaw = mpu.getAngleZ();
+    float yawChange = currentYaw - previousYaw;
+    if (yawChange > 180.0f)
+      yawChange -= 360.0f;
+    else if (yawChange < -180.0f)
+      yawChange += 360.0f;
+    previousYaw = currentYaw;
+    turnedDegrees += yawChange;
 
-    if (turnRight)
+    if (turnSign == 0.0f && fabsf(turnedDegrees) >= 0.2f)
+      turnSign = (turnedDegrees > 0.0f) ? 1.0f : -1.0f;
+
+    if (turnSign == 0.0f)
     {
-      ikb.motor(1, 1, leftSpeed);
-      ikb.motor(2, 2, rightSpeed);
+      currentTurnSpeed = fminf(TURN_MAX_SPEED,
+                               currentTurnSpeed + TURN_ACCELERATION_RATE * (elapsedUs / 1000000.0f));
+      setPivotTurn(turnRight, (int)lroundf(currentTurnSpeed));
+      delay(1);
+      continue;
     }
-    else
+
+    const float progress = turnedDegrees * turnSign;
+    const float remainingDegrees = targetDegrees - progress;
+    const float rateTowardTarget = mpu.getGyroZ() * turnSign;
+    const float brakingDistance = fmaxf(TURN_TOLERANCE,
+                                        rateTowardTarget * BRAKE_LEAD_SECONDS);
+    if (remainingDegrees <= brakingDistance)
     {
-      ikb.motor(1, 2, leftSpeed);
-      ikb.motor(2, 1, rightSpeed);
+      reachedTarget = true;
+      break;
     }
+
+    const int speed = (int)lroundf(constrain(TURN_KP * remainingDegrees,
+                                             TURN_MIN_SPEED, TURN_MAX_SPEED));
+    const float turnRampRate = speed > currentTurnSpeed
+                                   ? TURN_ACCELERATION_RATE
+                                   : TURN_DECELERATION_RATE;
+    currentTurnSpeed += constrain((float)speed - currentTurnSpeed,
+                                  -turnRampRate * (elapsedUs / 1000000.0f),
+                                  turnRampRate * (elapsedUs / 1000000.0f));
+    setPivotTurn(turnRight, (int)lroundf(currentTurnSpeed));
+    delay(1);
   }
 
   ao();
   if (!reachedTarget)
   {
-    Serial.print("Encoder turn timed out, left/right counts: ");
-    Serial.print(leftCount);
-    Serial.print(" / ");
-    Serial.println(rightCount);
+    Serial.print("Gyro turn timed out at ");
+    Serial.print(turnedDegrees * turnSign);
+    Serial.print(" of ");
+    Serial.print(targetDegrees);
+    Serial.println(" degrees");
   }
+}
+
+void turnEncoderDegrees(int degrees, bool turnRight)
+{
+  turnGyroDegrees((float)abs(degrees), turnRight);
 }
 
 void turnEncoderRight(int degrees)

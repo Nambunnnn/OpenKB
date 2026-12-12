@@ -3,7 +3,7 @@ void wang1() // วางขวา
 {
    ikb.servo(1, 10);
    delay(100); // port 1,  10 degree
-   ikb.servo(1, 75);
+   ikb.servo(1, 120);
    delay(1500); // port 1,  60 degree  delay(500);
    ikb.servo(1, 10);
    delay(80);

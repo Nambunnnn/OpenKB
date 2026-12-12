@@ -323,6 +323,23 @@ void runForwardPIDForEncoderCounts(int speed, long targetEncoderCounts)
   delay(100);
 }
 
+void Go_Tilted(int speed, unsigned long durationMs)
+{
+  if (speed == 0 || durationMs == 0)
+  {
+    ao();
+    return;
+  }
+
+  const int driveSpeed = constrain(speed, -60, 60);
+  const unsigned long startTime = millis();
+  resetEncoderPID();
+  while ((unsigned long)(millis() - startTime) < durationMs)
+    runHeadingPID(driveSpeed);
+
+  ao();
+}
+
 void left_turn(){
   turnEncoderLeft(90);
   //ao();
@@ -338,10 +355,14 @@ void encoderRun(){
 }
 
 // Main functions For Run
+int BASE_SPEED = 10;
+int SLOW_SPEED = 35;
+
 void Go_Green(){
-  runForwardPIDForEncoderCounts(60, ENCODER_COUNTS_PER_WHEEL_LAP * 4);
+  runForwardPIDForEncoderCounts(BASE_SPEED, ENCODER_COUNTS_PER_WHEEL_LAP * 4);
   right_turn();
-  runForwardPIDForEncoderCounts(60, ENCODER_COUNTS_PER_WHEEL_LAP * 3);
+  runForwardPIDForEncoderCounts(BASE_SPEED, ENCODER_COUNTS_PER_WHEEL_LAP * 3);
+  goback_encoder(45);
   right_turn();
   linestop();
   right_turn();
@@ -352,9 +373,9 @@ void Go_Green(){
 }
 void Go_Checkpoint_1(){
   left_turn();
-  runForwardPIDForEncoderCounts(60, ENCODER_COUNTS_PER_WHEEL_LAP * 3);
+  runForwardPIDForEncoderCounts(BASE_SPEED, ENCODER_COUNTS_PER_WHEEL_LAP * 3);
   right_turn();
-  runForwardPIDForEncoderCounts(60, ENCODER_COUNTS_PER_WHEEL_LAP * 1);
+  linestop();
   right_turn();
   linestop();
   black_stop();
@@ -362,13 +383,13 @@ void Go_Checkpoint_1(){
 }
 void Go_Checkpoint_2(){
   black_stop();
-  runForwardPIDForEncoderCounts(60, ENCODER_COUNTS_PER_WHEEL_LAP * 4);
+  runForwardPIDForEncoderCounts(BASE_SPEED, ENCODER_COUNTS_PER_WHEEL_LAP * 4);
   right_turn();
-  runForwardPIDForEncoderCounts(60, ENCODER_COUNTS_PER_WHEEL_LAP * 2);
+  runForwardPIDForEncoderCounts(BASE_SPEED, ENCODER_COUNTS_PER_WHEEL_LAP * 2);
   right_turn();
-  runForwardPIDForEncoderCounts(60, ENCODER_COUNTS_PER_WHEEL_LAP);
+  runForwardPIDForEncoderCounts(BASE_SPEED, ENCODER_COUNTS_PER_WHEEL_LAP);
   left_turn();
-  runForwardPIDForEncoderCounts(30, ENCODER_COUNTS_PER_WHEEL_LAP * 2);
+  runForwardPIDForEncoderCounts(SLOW_SPEED, ENCODER_COUNTS_PER_WHEEL_LAP * 2);
 }
 void Go_Green_2(){
   right_turn();
@@ -381,9 +402,9 @@ void Go_Green_2(){
   left_turn();
 }
 void Go_Green_3(){
-  runForwardPIDForEncoderCounts(30, ENCODER_COUNTS_PER_WHEEL_LAP * 2);
+  runForwardPIDForEncoderCounts(SLOW_SPEED, ENCODER_COUNTS_PER_WHEEL_LAP * 2);
   left_turn();
-  runForwardPIDForEncoderCounts(60, ENCODER_COUNTS_PER_WHEEL_LAP * 2);
+  runForwardPIDForEncoderCounts(BASE_SPEED, ENCODER_COUNTS_PER_WHEEL_LAP * 2);
   right_turn();
   color_green();
   goback_encoder(286);
@@ -391,15 +412,15 @@ void Go_Green_3(){
 
 }
 void Go_Back(){
-  runForwardPIDForEncoderCounts(60, ENCODER_COUNTS_PER_WHEEL_LAP * 1);
+  runForwardPIDForEncoderCounts(BASE_SPEED, ENCODER_COUNTS_PER_WHEEL_LAP * 1);
   left_turn();
-  runForwardPIDForEncoderCounts(60, ENCODER_COUNTS_PER_WHEEL_LAP * 4);
+  runForwardPIDForEncoderCounts(BASE_SPEED, ENCODER_COUNTS_PER_WHEEL_LAP * 4);
   right_turn();
-  runForwardPIDForEncoderCounts(60,ENCODER_COUNTS_PER_WHEEL_LAP * 3);
+  runForwardPIDForEncoderCounts(BASE_SPEED,ENCODER_COUNTS_PER_WHEEL_LAP * 3);
   left_turn();
   linestop();
   left_turn();
-  runForwardPIDForEncoderCounts(60,ENCODER_COUNTS_PER_WHEEL_LAP * 4);
+  runForwardPIDForEncoderCounts(BASE_SPEED,ENCODER_COUNTS_PER_WHEEL_LAP * 4);
 }
 void normal_motor(){
   runfd(60,60);

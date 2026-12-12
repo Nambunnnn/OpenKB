@@ -17,6 +17,7 @@ void resetEncoderPID();
 void resetHeadingPID(float targetYaw);
 void runEncoderPID(int baseSpeed);
 void runHeadingPID(int baseSpeed);
+void turnGyroDegrees(float degrees, bool turnRight);
 
 ///////  ตัวแปร สวิตช์ sw3  /////////////////////////////////////
 #define _sw3 23
@@ -389,8 +390,6 @@ void linestop()
 
   goback_encoder(85); // ถอย หมุนครึ่งรอบล้อ  //45   goback_encoder(75);
 
-  // หยุดการทำงานหลังจากออกจากลูป
-
   ao();
 
 } // end linestop
@@ -485,22 +484,11 @@ void black_stop() /////วิ่งถอยหลัง เจอเส้น�
     }
     else if ((port3 < ref3) && (port4 < ref4))
     {
-      ikb.motor(1, 1, 0);
-      ikb.motor(2, 1, 0);
-      delay(10);
-      ikb.motor(1, 1, 40);
-      ikb.motor(2, 1, 41);
-      delay(50);
       ao();
       break;
     }
     else if ((port3 < ref3) || (port4 < ref4))
     {
-      ikb.motor(1, 1, 0);
-      ikb.motor(2, 1, 0);
-      runfd(40, 41);
-      delay(200);
-      ao();
       bool sensorTurned = false;
       while (1)
       {
@@ -526,9 +514,9 @@ void black_stop() /////วิ่งถอยหลัง เจอเส้น�
         {
           sensorTurned = true;
           if (leftBlack)
-            runfd(10, -20);
+            runfd(-10, -30);
           else
-            runfd(-30, 10);
+            runfd(-30, -10);
         }
       }
     }
