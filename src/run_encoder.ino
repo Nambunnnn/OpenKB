@@ -44,9 +44,9 @@ static int turnEncoderApproachSpeed(long countsRemaining, long targetCounts)
   if (countsRemaining <= 0 || targetCounts <= 0)
     return 0;
 
-  const int minimumSpeed = 22;
-  const int maximumSpeed = 70;
-  const long decelerationCounts = min(targetCounts, (long)maximumSpeed * 2L);
+  const int minimumSpeed = 14;
+  const int maximumSpeed = 75;
+  const long decelerationCounts = min(targetCounts, (long)(maximumSpeed * 1.2f));
   if (countsRemaining >= decelerationCounts)
     return maximumSpeed;
 
@@ -77,9 +77,9 @@ void resetHeadingPID(float targetYaw)
 
 void runEncoderPID(int baseSpeed)
 {
-  const float KP = 2.0f;
-  const float KI = 0.1f;
-  const float KD = 0.015f;
+  const float KP = 3.0f;
+  const float KI = 0.25f;
+  const float KD = 0.03f;
   const float MOTOR_SPEED_LIMIT = 60.0f;
   const float MAX_CORRECTION = 14.0f;
   const float CORRECTION_SPEED_RATIO = 0.25f;
@@ -488,9 +488,10 @@ void run_encoder_ranad(int speed_con, int wheel_count) // สำหรับ ถ
 }
 ////////////////////////////////////////////////////////////////////
 
-// Each wheel travels about half the single-wheel pivot distance for a center turn.
-const float RIGHT_COUNTS_PER_90_DEGREE_TURN = 138.0f;
-const float LEFT_COUNTS_PER_90_DEGREE_TURN = 138.0f;
+// Estimated from 286 counts producing about 110 degrees in a one-wheel turn.
+// Opposite-wheel pivoting needs about half that travel from each wheel.
+const float RIGHT_COUNTS_PER_90_DEGREE_TURN = 117.0f;
+const float LEFT_COUNTS_PER_90_DEGREE_TURN = 117.0f;
 
 void turnEncoderDegrees(int degrees, bool turnRight)
 {
@@ -504,6 +505,7 @@ void turnEncoderDegrees(int degrees, bool turnRight)
   }
 
   ao();
+  delay(100);
   noInterrupts();
   left_wheel_pulse_count = 0;
   right_wheel_pulse_count = 0;
@@ -511,6 +513,12 @@ void turnEncoderDegrees(int degrees, bool turnRight)
 
   const unsigned long turnStart = millis();
   const unsigned long timeoutMs = (unsigned long)max(4000, targetCounts * 40);
+  const float TURN_ACCELERATION_PER_SECOND = 240.0f;
+  const float TURN_MAX_MOTOR_SPEED = 75.0f;
+  const float WHEEL_BALANCE_GAIN = 0.5f;
+  const unsigned long CONTROL_INTERVAL_US = 10000UL;
+  float currentTurnSpeed = 0.0f;
+  unsigned long previousTimeUs = micros();
   long leftCount = 0;
   long rightCount = 0;
   bool reachedTarget = false;
@@ -518,18 +526,34 @@ void turnEncoderDegrees(int degrees, bool turnRight)
   while (millis() - turnStart < timeoutMs)
   {
     readWheelEncoderCounts(leftCount, rightCount);
-    const long averageCount = (leftCount + rightCount) / 2;
-    const long countsRemaining = targetCounts - averageCount;
+    const long countsCompleted = min(leftCount, rightCount);
+    const long countsRemaining = targetCounts - countsCompleted;
     if (countsRemaining <= 0)
     {
       reachedTarget = true;
       break;
     }
 
-    const int turnSpeed = turnEncoderApproachSpeed(countsRemaining, targetCounts);
-    const float balance = constrain((float)(rightCount - leftCount) * 0.35f, -8.0f, 8.0f);
-    const int rightSpeed = (int)constrain(turnSpeed - balance, 0, 70);
-    const int leftSpeed = (int)constrain(turnSpeed + balance, 0, 70);
+    const unsigned long nowUs = micros();
+    const unsigned long elapsedUs = nowUs - previousTimeUs;
+    if (elapsedUs < CONTROL_INTERVAL_US)
+    {
+      delay(1);
+      continue;
+    }
+
+    previousTimeUs = nowUs;
+    const float dt = constrain(elapsedUs / 1000000.0f, 0.005f, 0.05f);
+    const float requestedSpeed = (float)turnEncoderApproachSpeed(countsRemaining, targetCounts);
+    const float maxSpeedChange = TURN_ACCELERATION_PER_SECOND * dt;
+    currentTurnSpeed += constrain(requestedSpeed - currentTurnSpeed,
+                                  -maxSpeedChange, maxSpeedChange);
+    const float balance = constrain((leftCount - rightCount) * WHEEL_BALANCE_GAIN,
+                                    -currentTurnSpeed * 0.5f, currentTurnSpeed * 0.5f);
+    const int leftSpeed = (int)lroundf(constrain(currentTurnSpeed - balance,
+                                                  0.0f, TURN_MAX_MOTOR_SPEED));
+    const int rightSpeed = (int)lroundf(constrain(currentTurnSpeed + balance,
+                                                   0.0f, TURN_MAX_MOTOR_SPEED));
 
     if (turnRight)
     {
@@ -541,8 +565,6 @@ void turnEncoderDegrees(int degrees, bool turnRight)
       ikb.motor(1, 2, leftSpeed);
       ikb.motor(2, 1, rightSpeed);
     }
-
-    delay(5);
   }
 
   ao();
@@ -565,7 +587,7 @@ void turnEncoderLeft(int degrees)
   turnEncoderDegrees(degrees, false);
 }
 
-// Keep the old function names working, now using both encoders and ramp-down.
+// Keep the old function names working with the encoder-balanced pivot controller.
 void RR_encoder()
 {
   turnEncoderRight(90);
