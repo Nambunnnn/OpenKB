@@ -72,9 +72,9 @@ void resetHeadingPID(float targetYaw)
 
 void runEncoderPID(int baseSpeed)
 {
-  const float ENCODER_KP = 3.5f;
-  const float ENCODER_KI = 0.08f;
-  const float ENCODER_KD = 0.03f;
+  const float ENCODER_KP = 12.0f;
+  const float ENCODER_KI = 0.2f;
+  const float ENCODER_KD = 0.15f;
   const float HEADING_KP = 1.8f;
   const float HEADING_KD = 0.15f;
   const float MOTOR_SPEED_LIMIT = 60.0f;
@@ -561,8 +561,8 @@ void turnGyroDegrees(float degrees, bool turnRight)
   const unsigned long timeoutMs = (unsigned long)max(5000.0f, targetDegrees * 100.0f + 3000.0f);
   const unsigned long CONTROL_INTERVAL_US = 10000UL;
   const float TURN_KP = 2.2f;
-  const float TURN_MIN_SPEED = 16.0f;
-  const float TURN_MAX_SPEED = 75.0f;
+  const float TURN_MIN_SPEED = 20.0f;
+  const float TURN_MAX_SPEED = 100.0f;
   const float TURN_TOLERANCE = 1.2f;
   const float TURN_ACCELERATION_RATE = 1200.0f;
   const float TURN_DECELERATION_RATE = 1500.0f;

@@ -355,8 +355,8 @@ void encoderRun(){
 }
 
 // Main functions For Run
-int BASE_SPEED = 10;
-int SLOW_SPEED = 35;
+int BASE_SPEED = 100;
+int SLOW_SPEED = 40;
 
 void Go_Green(){
   runForwardPIDForEncoderCounts(BASE_SPEED, ENCODER_COUNTS_PER_WHEEL_LAP * 4);
