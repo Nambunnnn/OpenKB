@@ -34,7 +34,7 @@ static int encoderApproachSpeed(int targetSpeed, long countsRemaining, long targ
     return 0;
 
   const int direction = (targetSpeed < 0) ? -1 : 1;
-  const int speedMagnitude = min(abs(targetSpeed), 60);
+  const int speedMagnitude = abs(constrain(targetSpeed, -MOTOR_SPEED_LIMIT, MOTOR_SPEED_LIMIT));
   const int minimumSpeed = min(speedMagnitude, 18);
   const long decelerationCounts = min(targetCounts, (long)speedMagnitude * 2L);
   if (decelerationCounts <= 0 || countsRemaining >= decelerationCounts)
@@ -77,7 +77,6 @@ void runEncoderPID(int baseSpeed)
   const float ENCODER_KD = 0.15f;
   const float HEADING_KP = 1.8f;
   const float HEADING_KD = 0.15f;
-  const float MOTOR_SPEED_LIMIT = 60.0f;
   const float MAX_ENCODER_CORRECTION = 10.0f;
   const float MAX_HEADING_CORRECTION = 14.0f;
   const float MAX_TOTAL_CORRECTION = 20.0f;
@@ -97,7 +96,7 @@ void runEncoderPID(int baseSpeed)
   encoderPID.previousTimeUs = nowUs;
   dt = constrain(dt, 0.005f, 0.05f);
 
-  const float requestedSpeed = constrain((float)baseSpeed, -MOTOR_SPEED_LIMIT, MOTOR_SPEED_LIMIT);
+  const float requestedSpeed = constrain(baseSpeed, -MOTOR_SPEED_LIMIT, MOTOR_SPEED_LIMIT);
   const bool accelerating = requestedSpeed * encoderPID.currentBaseSpeed >= 0.0f &&
                             fabsf(requestedSpeed) > fabsf(encoderPID.currentBaseSpeed);
   const float rampRate = accelerating ? ACCELERATION_RATE : DECELERATION_RATE;
@@ -158,7 +157,9 @@ void runEncoderPID(int baseSpeed)
     rightSpeed *= scale;
     leftSpeed *= scale;
   }
-  runfd((int)lroundf(rightSpeed) - 2, (int)lroundf(leftSpeed));
+  const int rightCommand = (int)lroundf(rightSpeed);
+  const int trim = min(2, MOTOR_SPEED_LIMIT - abs(rightCommand));
+  runfd(rightCommand - trim, (int)lroundf(leftSpeed));
 }
 
 void runHeadingPID(int baseSpeed)
@@ -560,9 +561,9 @@ void turnGyroDegrees(float degrees, bool turnRight)
   const unsigned long turnStart = millis();
   const unsigned long timeoutMs = (unsigned long)max(5000.0f, targetDegrees * 100.0f + 3000.0f);
   const unsigned long CONTROL_INTERVAL_US = 10000UL;
-  const float TURN_KP = 2.2f;
-  const float TURN_MIN_SPEED = 20.0f;
-  const float TURN_MAX_SPEED = 100.0f;
+  const float TURN_KP = 5.0f;
+  const float TURN_MIN_SPEED = 16.0f;
+  const float TURN_MAX_SPEED = 75.0f;
   const float TURN_TOLERANCE = 1.2f;
   const float TURN_ACCELERATION_RATE = 1200.0f;
   const float TURN_DECELERATION_RATE = 1500.0f;

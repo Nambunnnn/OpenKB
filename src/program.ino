@@ -331,7 +331,7 @@ void Go_Tilted(int speed, unsigned long durationMs)
     return;
   }
 
-  const int driveSpeed = constrain(speed, -60, 60);
+  const int driveSpeed = constrain(speed, -MOTOR_SPEED_LIMIT, MOTOR_SPEED_LIMIT);
   const unsigned long startTime = millis();
   resetEncoderPID();
   while ((unsigned long)(millis() - startTime) < durationMs)
@@ -355,8 +355,8 @@ void encoderRun(){
 }
 
 // Main functions For Run
-int BASE_SPEED = 100;
-int SLOW_SPEED = 40;
+int BASE_SPEED = 70;
+int SLOW_SPEED = 35;
 
 void Go_Green(){
   runForwardPIDForEncoderCounts(BASE_SPEED, ENCODER_COUNTS_PER_WHEEL_LAP * 4);

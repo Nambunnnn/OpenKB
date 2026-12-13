@@ -66,6 +66,7 @@ volatile long left_wheel_pulse_count = 0;
 
 // Encoder calibration: one wheel revolution produces 286 rising-edge pulses.
 const int ENCODER_COUNTS_PER_WHEEL_LAP = 286;
+const int MOTOR_SPEED_LIMIT = 100;
 
 ////////////////////////////////////////////////////////////////////////////
 // ประกาศตัวแปรสำหรับจัดการเวลา
@@ -153,8 +154,6 @@ void setup()
   calibrateYaw();
   /////////////////////show  text massage////////////////////////////////////////////
   matrix.begin(0x70); // pass in the address
-  msg_count();
-  msg1();
   ao();
 
   ////////////////////Encoder//////////////////////////////////////
@@ -168,9 +167,6 @@ void setup()
 
   //////////////////////////////////////////////////////////////////////////////////
 
-  openkb_ok(); // รอกดสวิตช์ sw1 ก่อนจึงจะเริ่มทำงาน
-  ao();
-
   ///////////////////For Test Program/////////////////////
   // linestop();
   // runcompass(3500);  //delay(1200);  no work no stop
@@ -179,162 +175,83 @@ void setup()
 
 void loop()
 {
-  // sw1();
-  // sw2();
-  // sw3();
+  const int knob = constrain(analogRead(25), 0, 4095);
+  const int selectedMenu = knob * 11 / 4096;
+  static int lastMenu = -1;
+  static bool showSensors = false;
 
-  // bool s3Pressed = sw3();
-
-  // menu_encoder();
-  delay(20);
-  // int menu = map(menunumber,0,10,0,10);
-  int nob = analogRead(25);
-  int menu = map(nob, 0, 4095, 0, 10);
-
-  Item(); // แสดงผลรายละเอียดแต่ละเมนู
-          //   OLED.display();
-  //  delay(80);
-
-  Serial.print("menu : ");
-  Serial.println(menu);
-
-  if ((sw1() == 0) and (menu == 0))
+  if (selectedMenu != lastMenu)
   {
-    msg_MENU();
+    lastMenu = selectedMenu;
+    showSensors = false;
+    xPos = 0;
+    needsUpdate = true;
+    Serial.print("menu : ");
+    Serial.println(selectedMenu);
   }
-  if ((sw1() == 0) and (menu == 1))
+
+  const bool buttonDown = sw1() == LOW || sw2() == LOW;
+  // A button held at startup or after a run must be released before starting again.
+  static bool lastButtonDown = buttonDown;
+  static bool buttonWasDown = buttonDown;
+  static unsigned long buttonChangedAt = millis();
+
+  if (buttonDown != lastButtonDown)
   {
-    for (int x = 1; x >= 1; x++)
-    {
-      readport_matrix();
-    }
-  } // ทำงานตามเมนูที่ 1  // { readlightsensor();}}
-  if ((sw1() == 0 || sw2() == 0) and (menu == 2))
-  {
-    for (int y = 1; y <= 1; y++)
-    {
-      color_green();
-    }
-  } // ทำงานตามเมนูที่ 2  //{track_line();}
-  if ((sw1() == 0 || sw2() == 0) and (menu == 3))
-  {
-    for (int y = 1; y <= 1; y++)
-    {
-      Line_L_backstop();
-    }
+    lastButtonDown = buttonDown;
+    buttonChangedAt = millis();
   }
-  if ((sw1() == 0 || sw2() == 0) and (menu == 4))
+
+  if (buttonDown != buttonWasDown && millis() - buttonChangedAt >= 20)
   {
-    for (int x = 1; x <= 1; x++)
+    buttonWasDown = buttonDown;
+    if (buttonWasDown)
     {
-      program4();
-    }
-  } // ทำงานตามเมนูที่ 4 จำนวน 1 รอบ
-  if ((sw1() == 0 || sw2() == 0) and (menu == 5))
-  {
-    for (int x = 1; x <= 1; x++)
-    {
-      turncompass_RR(70);
-    }
-  } // ถ้า x>= 1 จะทำงานไม่รู้จบ
-  if ((sw1() == 0 || sw2() == 0) and (menu == 6))
-  {
-    for (int x = 1; x <= 1; x++)
-    {
-      encoderRun();
-    }
-  } // ถ้า x<= 1 จะทำงานเพียง  1  รอบ
-  if ((sw1() == 0 || sw2() == 0) and (menu == 7))
-  {
-    for (int x = 1; x <= 1; x++)
-    {
-      linestop();
+      matrix.setRotation(0);
+      switch (selectedMenu)
+      {
+        case 1: showSensors = !showSensors; break;
+        case 2: color_green(); break;
+        case 3: Line_L_backstop(); break;
+        case 4: program4(); break;
+        case 5: turncompass_RR(70); break;
+        case 6: encoderRun(); break;
+        case 7: linestop(); break;
+        case 8: left_turn(); break;
+        case 9: right_turn(); break;
+        case 10: mainProgram(); break;
+      }
+      xPos = 0;
+      needsUpdate = true;
     }
   }
-  if ((sw1() == 0 || sw2() == 0) and (menu == 8))
-  {
-    left_turn();
-  }
-  if ((sw1() == 0) && menu == 9)
-  {
-    right_turn();
-  } // 640 ล้อยาง,  616
-  // if  ((sw1() == 0 || (sw3() == 1) ) and(menu==9))   /*{for (int x=1; x<=1; x++)  */   { triggerFlag = false;  turncompass_LL(70);   }
-  if ((sw1() == 0 || sw2() == 0) and (menu == 10))
-  {
-    for (int x = 1; x >= 1; x++)
-    {
-      mainProgram();
-    }
-  } // 323  ล้อยาง   //
 
-  // OLED.clearDisplay();  testcompass();
+  if (showSensors)
+    readport_matrix();
+  else
+    Item(selectedMenu);
 
-} // end loop
+  delay(5);
+}
 
-//////////////////////////////////////////////////////////////////////
-////////////////////////////////////แสดงผลรายละเอียดแต่ละเมนู///// //////////////////////////////////////////////////////
+void Item(int selectedMenu)
+{
+  switch (selectedMenu)
+  {
+    case 0: msg_MENU(); break;
+    case 1: msg111(); break;
+    case 2: msg222(); break;
+    case 3: msg333(); break;
+    case 4: msg444(); break;
+    case 5: msg555(); break;
+    case 6: msg666(); break;
+    case 7: msg777(); break;
+    case 8: msg888(); break;
+    case 9: msg999(); break;
+    case 10: msg10(); break;
+  }
+}
 
-void Item()
-{ //
-
-  // int nob = analogRead(25);        //ตัวหมุนปรับค่า(knop) ต่อที่พอร์ต 25
-  // menu_encoder();
-
-  // int menu = map(menunumber,0,10,0,10); //แปลงค่า  0- 4095 เป็น 0-12 หรือ มีเมนู 12 เมนู
-  // while(menu==0){OLED.setCursor(0,15); OLED.println(" "); break;}
-  int nob = analogRead(25);
-  int menu = map(nob, 0, 4095, 0, 10);
-  if (menu == 0)
-  {
-    msg_MENU();
-  }
-  else if (menu == 1)
-  {
-    msg111();
-  }
-  else if (menu == 2)
-  {
-    msg222();
-  }
-  else if (menu == 3)
-  {
-    msg333();
-  }
-  else if (menu == 4)
-  {
-    msg444();
-  }
-  else if (menu == 5)
-  {
-    msg555();
-  }
-  else if (menu == 6)
-  {
-    msg666();
-  }
-  else if (menu == 7)
-  {
-    msg777();
-  }
-  else if (menu == 8)
-  {
-    msg888();
-  }
-  else if (menu == 9)
-  {
-    msg999();
-  }
-  else if (menu == 10)
-  {
-    msg10();
-  }
-
-  // delay(100);
-} /// end Item Function
-//////////////////สิ้นสุดส่วนแสดงผลรายละเอียดแต่ละเมนู/////////////
-
-//////////////////////////////////////////////////////////////////////////////////////////
 void readport()
 {
   port1 = ikb.analogRead(0); // เดิม  1
@@ -354,45 +271,131 @@ void left_wheel_pulse()
   left_wheel_pulse_count++;
 }
 ////////////////////////////////////////////////
+void alignOnBlackLine(bool backwards)
+{
+  const int leftRef = backwards ? ref3 : ref1;
+  const int rightRef = backwards ? ref4 : ref2;
+  const int alignSpeed = backwards ? -32 : 32;
+  const int creepSpeed = backwards ? -24 : 24;
+  const int nearMargin = 220;
+  const unsigned long sensorIntervalUs = 750;
+  const unsigned long settleTimeUs = 9000;
+  int approachSpeed = backwards ? -55 : 65;
+
+  bool lastLeftBlack = false;
+  bool lastRightBlack = false;
+  bool leftOnLine = false;
+  bool rightOnLine = false;
+  bool aligning = false;
+  bool aligned = false;
+  bool pidStarted = false;
+  bool checkingStop = false;
+  unsigned long stillSince = 0;
+  long lastLeftCount = 0;
+  long lastRightCount = 0;
+  const int unknownSpeed = MOTOR_SPEED_LIMIT + 1;
+  int leftMotor = runMotorSigned(1, 0) ? 0 : unknownSpeed;
+  int rightMotor = runMotorSigned(2, 0) ? 0 : unknownSpeed;
+
+  const unsigned long start = millis();
+  unsigned long lastYield = micros();
+  while (millis() - start < 5500)
+  {
+    const unsigned long sampleStart = micros();
+    const int leftValue = backwards ? analogRead(32) : ikb.analogRead(0);
+    const int rightValue = backwards ? analogRead(33) : ikb.analogRead(1);
+    const bool leftBlack = leftValue <= leftRef;
+    const bool rightBlack = rightValue <= rightRef;
+    const bool leftNear = leftValue <= leftRef + nearMargin;
+    const bool rightNear = rightValue <= rightRef + nearMargin;
+
+    // Confirm both transitions so a single noisy reading can't move a wheel.
+    if (leftBlack == lastLeftBlack)
+      leftOnLine = leftBlack;
+    if (rightBlack == lastRightBlack)
+      rightOnLine = rightBlack;
+    lastLeftBlack = leftBlack;
+    lastRightBlack = rightBlack;
+
+    aligning = aligning || leftOnLine || rightOnLine;
+    if (aligning || (!pidStarted && (leftBlack || rightBlack)))
+    {
+      // Motor 1 is on the left. The wheel on the line stays off.
+      const int leftSpeed = leftNear ? creepSpeed : alignSpeed;
+      const int rightSpeed = rightNear ? creepSpeed : alignSpeed;
+      const int wantedLeft = aligning && !leftOnLine ? leftSpeed : 0;
+      const int wantedRight = aligning && !rightOnLine ? rightSpeed : 0;
+      if (leftMotor != wantedLeft && runMotorSigned(1, wantedLeft))
+        leftMotor = wantedLeft;
+      if (rightMotor != wantedRight && runMotorSigned(2, wantedRight))
+        rightMotor = wantedRight;
+
+      if (leftOnLine && rightOnLine && leftBlack && rightBlack && leftMotor == 0 && rightMotor == 0)
+      {
+        long leftCount;
+        long rightCount;
+        readWheelEncoderCounts(leftCount, rightCount);
+        const unsigned long now = micros();
+        if (!checkingStop || leftCount != lastLeftCount || rightCount != lastRightCount)
+        {
+          stillSince = now;
+          lastLeftCount = leftCount;
+          lastRightCount = rightCount;
+          checkingStop = true;
+        }
+        if (now - stillSince >= settleTimeUs)
+        {
+          aligned = true;
+          break;
+        }
+      }
+      else
+      {
+        checkingStop = false;
+      }
+    }
+    else
+    {
+      if (!pidStarted)
+      {
+        resetEncoderPID();
+        pidStarted = true;
+        leftMotor = unknownSpeed;
+        rightMotor = unknownSpeed;
+      }
+      if (leftNear || rightNear)
+        approachSpeed = alignSpeed;
+      runEncoderPID(approachSpeed);
+    }
+
+    // Include the sensor and motor transfers in the polling interval.
+    const unsigned long now = micros();
+    if (now - lastYield >= 16000)
+    {
+      delay(1);
+      lastYield = micros();
+    }
+    else if (now - sampleStart < sensorIntervalUs)
+    {
+      delayMicroseconds(sensorIntervalUs - (now - sampleStart));
+    }
+  }
+
+  if (!aligned)
+  {
+    runfd(0, 0);
+    Serial.println("Black line alignment timed out");
+  }
+}
+
 void linestop()
-{             // หยุดเมิ้อเจอเส้น ดำ ด้านหน้า
-  // Only sample the front line sensors here. The rear sensors are not used
-  // for this stop and add extra work to every high-speed detection cycle.
-  port1 = ikb.analogRead(0);
-  port2 = ikb.analogRead(1);
+{
   noInterrupts();
   left_wheel_pulse_count = 0;
   right_wheel_pulse_count = 0;
   interrupts();
-  resetEncoderPID();
-  const int LINE_APPROACH_SPEED = 60;
-  uint8_t blackSampleHistory = 0;
-
-  while (true)
-  {
-    port1 = ikb.analogRead(0);
-    port2 = ikb.analogRead(1);
-    const bool blackDetected = (port1 < ref1) || (port2 < ref2);
-    blackSampleHistory = ((blackSampleHistory << 1) | (blackDetected ? 1U : 0U)) & 0x07U;
-    const uint8_t blackSamples = (blackSampleHistory & 0x01U) +
-                                 ((blackSampleHistory >> 1) & 0x01U) +
-                                 ((blackSampleHistory >> 2) & 0x01U);
-    if (blackSamples >= 2U)
-      break;
-
-    runEncoderPID(LINE_APPROACH_SPEED);
-    yield();
-  }
-
-  ikb.motor(1, 2, 30);
-  ikb.motor(2, 2, 30); // หยุดลุย    runfd(-60,-51);
-  delay(80);          // รอเวลาเพื่อรับคำสั่งถัดไป
-
-  goback_encoder(85); // ถอย หมุนครึ่งรอบล้อ  //45   goback_encoder(75);
-
-  ao();
-
-} // end linestop
+  alignOnBlackLine(false);
+}
 
 ///////////////////////////////////////////////////////////////////////////////
 
@@ -425,11 +428,11 @@ void testtime(int time_act)
   ao(); // หยุดการทำงานของอุปกรณ์
 }
 
-void runMotorSigned(int motor, int speed)
+bool runMotorSigned(int motor, int speed)
 {
-  speed = constrain(speed, -60, 60);
+  speed = constrain(speed, -MOTOR_SPEED_LIMIT, MOTOR_SPEED_LIMIT);
   const int direction = (speed < 0) ? 2 : 1;
-  ikb.motor(motor, direction, abs(speed));
+  return ikb.motor(motor, direction, abs(speed));
 }
 
 void runfd(int motor1, int motor2) /// Signed speed: positive forward, negative reverse.
@@ -471,61 +474,10 @@ void RR() // เลี้ยวซ้าย   90 องศา
 }
 //////////////////////////////////
 
-void black_stop() /////วิ่งถอยหลัง เจอเส้นดำจะหยุด และตั้งลำ
+void black_stop()
 {
-  ao();
-  resetEncoderPID();
-  while (1)
-  {
-    readport();
-    if ((port3 > ref3) && (port4 > ref4))
-    {
-      runEncoderPID(-60);
-    }
-    else if ((port3 < ref3) && (port4 < ref4))
-    {
-      ao();
-      break;
-    }
-    else if ((port3 < ref3) || (port4 < ref4))
-    {
-      bool sensorTurned = false;
-      while (1)
-      {
-        readport();
-        const bool leftBlack = port3 < ref3;
-        const bool rightBlack = port4 < ref4;
-
-        if (leftBlack && rightBlack)
-        {
-          ao();
-          break;
-        }
-        else if (!leftBlack && !rightBlack)
-        {
-          if (sensorTurned)
-          {
-            resetEncoderPID();
-            sensorTurned = false;
-          }
-          runEncoderPID(-20);
-        }
-        else
-        {
-          sensorTurned = true;
-          if (leftBlack)
-            runfd(-10, -30);
-          else
-            runfd(-30, -10);
-        }
-      }
-    }
-  }
-
-  // ikb.motor(1, 1, 41 );  delay(60);    //ปรับให้ตั้งฉากตรงมากขึ้น
-  ao();
-
-} // end void black_stop
+  alignOnBlackLine(true);
+}
 
 //////////////////////  ==  sw3    =//////////////
 // ตัวอย่าง state ที่ถูกสั่งด้วยปุ่ม
