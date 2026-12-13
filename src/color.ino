@@ -63,27 +63,10 @@ void color_green()
 { // หยุดเมิ้อเจอเส้น ดำ ด้านหน้า
     ao();
     resetEncoderPID();
-
-    while (1)
-    {
-        readport(); // อ่านค่าจากพอร์ต (assumed function)
-
-        if (port1 < ref1 && port2 < ref2)
-        {
-            // หยุดและออกจากลูป
-            ikb.motor(1, 1, 0);
-            ikb.motor(2, 1, 0);
-            ikb.motor(1, 2, 50);
-            ikb.motor(2, 2, 40); // หยุดลุย    runfd(-60,-51);
-            delay(50);           // รอเวลาเพื่อรับคำสั่งถัดไป
-            break;
-        }
-        runEncoderPID(60);
-
-    } // end  while
+    linestop();
 
     ao();
-    goback_encoder(148); // ถอย หมุนครึ่งรอบล้อ
+    //goback_encoder(143);
 
     // หยุดการทำงานหลังจากออกจากลูป
 
@@ -118,7 +101,7 @@ void color_red()
     } // end  while
 
     ao();
-    goback_encoder(148); // ถอย หมุนครึ่งรอบล้อ
+    goback_encoder(143); // ถอย หมุนครึ่งรอบล้อ
 
     // หยุดการทำงานหลังจากออกจากลูป
 
@@ -152,7 +135,7 @@ void color_yellow()
     } // end  while
 
     ao();
-    goback_encoder(148); // ถอย หมุนครึ่งรอบล้อ
+    goback_encoder(143); // ถอย หมุนครึ่งรอบล้อ
 
     // หยุดการทำงานหลังจากออกจากลูป
 
@@ -208,7 +191,7 @@ void color_blue()
 
   */
 
-    goback_encoder(148); // ถอย หมุนครึ่งรอบล้อ
+    goback_encoder(143); // ถอย หมุนครึ่งรอบล้อ
 
     // หยุดการทำงานหลังจากออกจากลูป
 

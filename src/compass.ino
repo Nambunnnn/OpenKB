@@ -1,29 +1,104 @@
-// Return a robust stationary yaw baseline. Actual gyro offset calibration is
-// performed once in setup with mpu.calcOffsets(); keep the sensor still there.
-float calibrateYaw()
+static float gyroBias = 0.0f;
+static float compassYaw = 0.0f;
+static float compassRate = 0.0f;
+static unsigned long lastCompassSample = 0;
+static bool compassHasSample = false;
+static const unsigned long COMPASS_SAMPLE_LIMIT_US = 60000UL;
+
+static bool readGyroZ(float &rate)
 {
-  const int sampleCount = 21;
-  float samples[sampleCount];
-  for (int i = 0; i < sampleCount; ++i)
+  const uint8_t address = mpu.getAddress();
+  Wire.beginTransmission(address);
+  Wire.write(MPU6050_GYRO_OUT_REGISTER + 4); // Two bytes for the Z-axis gyro.
+  if (Wire.endTransmission(false) != 0 || Wire.requestFrom(address, (uint8_t)2) != 2)
+    return false;
+
+  const int high = Wire.read();
+  const int low = Wire.read();
+  if (high < 0 || low < 0)
+    return false;
+  const int16_t raw = (int16_t)((high << 8) | low);
+  rate = raw / 65.5f; // MPU6050 set to +/-500 degrees per second in setup.
+  return true;
+}
+
+bool updateCompass()
+{
+  float rate;
+  if (!readGyroZ(rate))
+    return false;
+
+  const unsigned long now = micros();
+  const unsigned long elapsed = now - lastCompassSample;
+  rate -= gyroBias;
+  // A single new reading cannot tell us how the robot moved during a long gap.
+  if (compassHasSample && elapsed <= COMPASS_SAMPLE_LIMIT_US)
+    compassYaw += (compassRate + rate) * 0.5f * (elapsed * 0.000001f);
+
+  compassRate = rate;
+  lastCompassSample = now;
+  compassHasSample = true;
+  return true;
+}
+
+bool compassSampleIsRecent()
+{
+  return compassHasSample && micros() - lastCompassSample <= COMPASS_SAMPLE_LIMIT_US;
+}
+
+float getCompassYaw()
+{
+  return compassYaw;
+}
+
+float getCompassRate()
+{
+  return compassRate;
+}
+
+void calibrateYaw()
+{
+  static bool firstCalibration = true;
+  if (firstCalibration)
   {
-    mpu.update();
-    samples[i] = mpu.getAngleZ();
-    delay(6);
+    gyroBias = mpu.getGyroZoffset();
+    firstCalibration = false;
   }
 
-  // Insertion sort, then return the median to ignore an occasional noisy sample.
-  for (int i = 1; i < sampleCount; ++i)
+  float total = 0.0f;
+  float lowest = 500.0f;
+  float highest = -500.0f;
+  int samples = 0;
+  long startLeft;
+  long startRight;
+  readWheelEncoderCounts(startLeft, startRight);
+  for (int i = 0; i < 20; ++i)
   {
-    const float value = samples[i];
-    int j = i - 1;
-    while (j >= 0 && samples[j] > value)
+    float rate;
+    if (readGyroZ(rate))
     {
-      samples[j + 1] = samples[j];
-      --j;
+      total += rate;
+      lowest = fminf(lowest, rate);
+      highest = fmaxf(highest, rate);
+      ++samples;
     }
-    samples[j + 1] = value;
+    delay(4);
   }
-  return samples[sampleCount / 2];
+
+  long endLeft;
+  long endRight;
+  readWheelEncoderCounts(endLeft, endRight);
+  // Keep the last offset if readings are missing or the robot is moving.
+  if (samples >= 18 && startLeft == endLeft && startRight == endRight &&
+      highest - lowest <= 2.0f && fabsf(total / samples - gyroBias) <= 2.0f)
+    gyroBias = total / samples;
+  else
+    Serial.println("Gyro zero kept previous calibration");
+
+  compassYaw = 0.0f;
+  compassRate = 0.0f;
+  compassHasSample = false;
+  updateCompass();
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////
@@ -31,12 +106,12 @@ float calibrateYaw()
 void runcompass(int wheel_pulse) //  Ok  good วิ่งตรงโดยใช้เข็มทิศ กำหนดหยุดโดยวัดการหมุนนของล้อ *แต่ไม่หยุด
 {
   // mpu6050.update();
-  mpu.update();
+  updateCompass();
   left_wheel_pulse_count = 0;
   right_wheel_pulse_count = 0;
 
   // yawAngle1 = mpu6050.getAngleZ();   // old
-  yawAngle1 = mpu.getAngleZ();
+  yawAngle1 = getCompassYaw();
   // yawAngle = yawAngle - yawAngle;
   yawAngle2 = 0;        // yawAngle = mpu6050.getAngleZ();
   direct_degree = 1000; // set direct_degree เป็นค่าเริ่มต้น  1000
@@ -44,9 +119,9 @@ void runcompass(int wheel_pulse) //  Ok  good วิ่งตรงโดยใ�
   while (1)
   {
     // mpu6050.update();
-    mpu.update();
+    updateCompass();
     readport();
-    yawAngle2 = mpu.getAngleZ();
+    yawAngle2 = getCompassYaw();
     direct_degree = 1000 + (yawAngle2 - yawAngle1);
 
     Serial.println("Z Angle: " + String(yawAngle1) + "  " + "Direct Angle: " + String(direct_degree) + " " + "pulse = " + String(left_wheel_pulse_count));
@@ -94,22 +169,22 @@ void runcompass(int wheel_pulse) //  Ok  good วิ่งตรงโดยใ�
 
 void testcompass() //  ทดสอบการทำงานของเข็มทิศ หมุนขวาค่าลด  หมุนซ้าย ค่าเพิ่ม
 {
-  mpu.update();
+  updateCompass();
   ao();
   left_wheel_pulse_count = 0;
   right_wheel_pulse_count = 0;
 
   // yawAngle1 = mpu6050.getAngleZ();   // old
-  yawAngle1 = mpu.getAngleZ();
+  yawAngle1 = getCompassYaw();
   // yawAngle = yawAngle - yawAngle;
   yawAngle2 = 0;       // yawAngle = mpu6050.getAngleZ();
   direct_degree = 500; // set direct_degree เป็นค่าเริ่มต้น  1000
 
   while (0.5)
   {
-    mpu.update();
+    updateCompass();
     readport();
-    yawAngle2 = mpu.getAngleZ();
+    yawAngle2 = getCompassYaw();
     direct_degree = 500 + (yawAngle2 - yawAngle1);
 
     Serial.println("Z Angle: " + String(yawAngle1) + "  " + "Direct Angle: " + String(direct_degree) + " " + "pulse = " + String(left_wheel_pulse_count));
@@ -152,8 +227,8 @@ void turncompass_RR(float targetAngle) //  void turncompass_RR(int turndegree)
 
   ////////////////////////for test new compass ///////////////////
 
-  mpu.update();
-  float initialAngle = mpu.getAngleZ();
+  updateCompass();
+  float initialAngle = getCompassYaw();
   float currentTurned = 0;
   float previousTurned = 0;
   unsigned long previousTimeUs = micros();
@@ -162,8 +237,8 @@ void turncompass_RR(float targetAngle) //  void turncompass_RR(int turndegree)
 
   while ((target - fabsf(currentTurned) > 0.8f) && (millis() - turnStart < turnTimeout))
   {
-    mpu.update();
-    currentTurned = mpu.getAngleZ() - initialAngle;
+    updateCompass();
+    currentTurned = getCompassYaw() - initialAngle;
 
     const float error = target - fabsf(currentTurned);
     const unsigned long nowUs = micros();
@@ -244,13 +319,13 @@ void turncompass_LL(float targetAngle) //   Ok  good   เลี้ยวซ้�
   }
 
   ao();
-  mpu.update();
+  updateCompass();
   left_wheel_pulse_count = 0;
   right_wheel_pulse_count = 0;
 
   ////////////////////////for test new compass ///////////////////
 
-  float startAngle = mpu.getAngleZ(); // เก็บค่ามุมเริ่มต้นก่อนเลี้ยว
+  float startAngle = getCompassYaw(); // เก็บค่ามุมเริ่มต้นก่อนเลี้ยว
   float currentAngle = 0;
   float previousAngle = 0;
   unsigned long previousTimeUs = micros();
@@ -259,8 +334,8 @@ void turncompass_LL(float targetAngle) //   Ok  good   เลี้ยวซ้�
 
   while ((target - fabsf(currentAngle) > 0.8f) && (millis() - turnStart < turnTimeout))
   {
-    mpu.update();
-    currentAngle = mpu.getAngleZ() - startAngle;
+    updateCompass();
+    currentAngle = getCompassYaw() - startAngle;
 
     const float error = target - fabsf(currentAngle);
     const unsigned long nowUs = micros();
@@ -307,15 +382,15 @@ void turn_RR_compass(int turn_degree) //   เลี้ยว ขวา โด�
   ao();       // หยุดมอเตอร์ก่อนเริ่มการเลี้ยว
   delay(100); // รอให้หุ่นยนต์หยุดนิ่งสนิท
 
-  mpu.update();
-  float yawAngle1 = mpu.getAngleZ(); // เก็บค่ามุมก่อนหมุน
+  updateCompass();
+  float yawAngle1 = getCompassYaw(); // เก็บค่ามุมก่อนหมุน
   float targetAngle = turn_degree;
 
   // ฟังก์ชันคำนวณความต่างของมุม
   auto getDeltaAngle = [&]()
   {
-    mpu.update();
-    float currentAngle = mpu.getAngleZ(); // อัพเดทค่ามุมปัจจุบัน
+    updateCompass();
+    float currentAngle = getCompassYaw(); // อัพเดทค่ามุมปัจจุบัน
     return BASE_ANGLE + (currentAngle - yawAngle1);
   };
 
@@ -458,15 +533,15 @@ void turn_LL_compass(int turn_degree) //  เลี้ยว ซ้าย โด
   ao();       // หยุดมอเตอร์ก่อนเริ่มการเลี้ยว
   delay(100); // รอให้หุ่นยนต์หยุดนิ่งสนิท
 
-  mpu.update();
-  float yawAngle1 = mpu.getAngleZ(); // เก็บค่ามุมก่อนหมุน
+  updateCompass();
+  float yawAngle1 = getCompassYaw(); // เก็บค่ามุมก่อนหมุน
   float targetAngle = turn_degree;
 
   // ฟังก์ชันคำนวณความต่างของมุม
   auto getDeltaAngle = [&]()
   {
-    mpu.update();
-    float currentAngle = mpu.getAngleZ(); // อัพเดทค่ามุมปัจจุบัน
+    updateCompass();
+    float currentAngle = getCompassYaw(); // อัพเดทค่ามุมปัจจุบัน
     return BASE_ANGLE + (currentAngle - yawAngle1);
   };
 

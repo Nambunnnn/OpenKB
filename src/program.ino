@@ -361,10 +361,11 @@ int SLOW_SPEED = 35;
 void Go_Green(){
   runForwardPIDForEncoderCounts(BASE_SPEED, ENCODER_COUNTS_PER_WHEEL_LAP * 4);
   right_turn();
+  black_stop();
   runForwardPIDForEncoderCounts(BASE_SPEED, ENCODER_COUNTS_PER_WHEEL_LAP * 3);
-  goback_encoder(45);
+  goback_encoder(35);
   right_turn();
-  linestop();
+  runForwardPIDForEncoderCounts(40, ENCODER_COUNTS_PER_WHEEL_LAP * 3);
   right_turn();
   linestop();
   left_turn();
@@ -373,6 +374,7 @@ void Go_Green(){
 }
 void Go_Checkpoint_1(){
   left_turn();
+  black_stop();
   runForwardPIDForEncoderCounts(BASE_SPEED, ENCODER_COUNTS_PER_WHEEL_LAP * 3);
   right_turn();
   linestop();

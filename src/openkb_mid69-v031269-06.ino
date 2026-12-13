@@ -49,8 +49,8 @@ unsigned long last1 = 0;
 ////////////////////////compass////////////////////////
 
 // MPU6050 mpu6050(Wire);  //compass
-int yawAngle1 = 0; // float yawAngle = 0;
-int yawAngle2 = 0; // float yawAngle = 0;
+float yawAngle1 = 0;
+float yawAngle2 = 0;
 int direct_degree = 0;
 int menunumber = 0;
 int currentnumber = 0;
@@ -89,8 +89,8 @@ int port4 = 3;
 // int port5=4;
 
 ////////////////ค่าอ้างอิงที่ใช้แทรกเส้นของแต่ละพอร์ต//////////////////////
-int ref1 = 600; // ref1=589;
-int ref2 = 600; // ref2=553;
+int ref1 = 589; // ref1=589;
+int ref2 = 553; // ref2=553;
 int ref3 = 2700;
 int ref4 = 2700;
 
@@ -138,7 +138,7 @@ void setup()
 
   /////////เข็มทิศใหม่//////////
 
-  byte status = mpu.begin();
+  byte status = mpu.begin(1); // +/-500 degrees per second
   Serial.print(F("MPU6050 status: "));
   Serial.println(status);
   while (status != 0)
@@ -146,6 +146,7 @@ void setup()
   } // stop everything if could not connect to MPU6050
 
   Serial.println(F("Calculating offsets, do not move MPU6050"));
+  ao();
   delay(1000);
   mpu.calcOffsets(true, true); // gyro and accelero
   Serial.println("Done!\n");
@@ -154,7 +155,6 @@ void setup()
   calibrateYaw();
   /////////////////////show  text massage////////////////////////////////////////////
   matrix.begin(0x70); // pass in the address
-  ao();
 
   ////////////////////Encoder//////////////////////////////////////
 
@@ -208,6 +208,8 @@ void loop()
     if (buttonWasDown)
     {
       matrix.setRotation(0);
+      if (selectedMenu >= 2)
+        calibrateYaw();
       switch (selectedMenu)
       {
         case 1: showSensors = !showSensors; break;
@@ -231,6 +233,7 @@ void loop()
   else
     Item(selectedMenu);
 
+  updateCompass();
   delay(5);
 }
 
@@ -271,130 +274,34 @@ void left_wheel_pulse()
   left_wheel_pulse_count++;
 }
 ////////////////////////////////////////////////
-void alignOnBlackLine(bool backwards)
-{
-  const int leftRef = backwards ? ref3 : ref1;
-  const int rightRef = backwards ? ref4 : ref2;
-  const int alignSpeed = backwards ? -32 : 32;
-  const int creepSpeed = backwards ? -24 : 24;
-  const int nearMargin = 220;
-  const unsigned long sensorIntervalUs = 750;
-  const unsigned long settleTimeUs = 9000;
-  int approachSpeed = backwards ? -55 : 65;
-
-  bool lastLeftBlack = false;
-  bool lastRightBlack = false;
-  bool leftOnLine = false;
-  bool rightOnLine = false;
-  bool aligning = false;
-  bool aligned = false;
-  bool pidStarted = false;
-  bool checkingStop = false;
-  unsigned long stillSince = 0;
-  long lastLeftCount = 0;
-  long lastRightCount = 0;
-  const int unknownSpeed = MOTOR_SPEED_LIMIT + 1;
-  int leftMotor = runMotorSigned(1, 0) ? 0 : unknownSpeed;
-  int rightMotor = runMotorSigned(2, 0) ? 0 : unknownSpeed;
-
-  const unsigned long start = millis();
-  unsigned long lastYield = micros();
-  while (millis() - start < 5500)
-  {
-    const unsigned long sampleStart = micros();
-    const int leftValue = backwards ? analogRead(32) : ikb.analogRead(0);
-    const int rightValue = backwards ? analogRead(33) : ikb.analogRead(1);
-    const bool leftBlack = leftValue <= leftRef;
-    const bool rightBlack = rightValue <= rightRef;
-    const bool leftNear = leftValue <= leftRef + nearMargin;
-    const bool rightNear = rightValue <= rightRef + nearMargin;
-
-    // Confirm both transitions so a single noisy reading can't move a wheel.
-    if (leftBlack == lastLeftBlack)
-      leftOnLine = leftBlack;
-    if (rightBlack == lastRightBlack)
-      rightOnLine = rightBlack;
-    lastLeftBlack = leftBlack;
-    lastRightBlack = rightBlack;
-
-    aligning = aligning || leftOnLine || rightOnLine;
-    if (aligning || (!pidStarted && (leftBlack || rightBlack)))
-    {
-      // Motor 1 is on the left. The wheel on the line stays off.
-      const int leftSpeed = leftNear ? creepSpeed : alignSpeed;
-      const int rightSpeed = rightNear ? creepSpeed : alignSpeed;
-      const int wantedLeft = aligning && !leftOnLine ? leftSpeed : 0;
-      const int wantedRight = aligning && !rightOnLine ? rightSpeed : 0;
-      if (leftMotor != wantedLeft && runMotorSigned(1, wantedLeft))
-        leftMotor = wantedLeft;
-      if (rightMotor != wantedRight && runMotorSigned(2, wantedRight))
-        rightMotor = wantedRight;
-
-      if (leftOnLine && rightOnLine && leftBlack && rightBlack && leftMotor == 0 && rightMotor == 0)
-      {
-        long leftCount;
-        long rightCount;
-        readWheelEncoderCounts(leftCount, rightCount);
-        const unsigned long now = micros();
-        if (!checkingStop || leftCount != lastLeftCount || rightCount != lastRightCount)
-        {
-          stillSince = now;
-          lastLeftCount = leftCount;
-          lastRightCount = rightCount;
-          checkingStop = true;
-        }
-        if (now - stillSince >= settleTimeUs)
-        {
-          aligned = true;
-          break;
-        }
-      }
-      else
-      {
-        checkingStop = false;
-      }
-    }
-    else
-    {
-      if (!pidStarted)
-      {
-        resetEncoderPID();
-        pidStarted = true;
-        leftMotor = unknownSpeed;
-        rightMotor = unknownSpeed;
-      }
-      if (leftNear || rightNear)
-        approachSpeed = alignSpeed;
-      runEncoderPID(approachSpeed);
-    }
-
-    // Include the sensor and motor transfers in the polling interval.
-    const unsigned long now = micros();
-    if (now - lastYield >= 16000)
-    {
-      delay(1);
-      lastYield = micros();
-    }
-    else if (now - sampleStart < sensorIntervalUs)
-    {
-      delayMicroseconds(sensorIntervalUs - (now - sampleStart));
-    }
-  }
-
-  if (!aligned)
-  {
-    runfd(0, 0);
-    Serial.println("Black line alignment timed out");
-  }
-}
-
 void linestop()
 {
+  readport();
+  updateCompass();
   noInterrupts();
   left_wheel_pulse_count = 0;
   right_wheel_pulse_count = 0;
   interrupts();
-  alignOnBlackLine(false);
+  resetHeadingPID(getCompassYaw());
+  int blackStableCount = 0;
+
+  do
+  {
+    readport();
+    runHeadingPID(45);
+
+    if (port1 < ref1 && port2 < ref2)
+      blackStableCount++;
+    else
+      blackStableCount = 0;
+  } while (blackStableCount < 3);
+
+  ikb.motor(1, 2, 30);
+  ikb.motor(2, 2, 30);
+  delay(100);
+
+  goback_encoder(50);
+  ao();
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -474,9 +381,74 @@ void RR() // เลี้ยวซ้าย   90 องศา
 }
 //////////////////////////////////
 
-void black_stop()
+void black_stop() /////วิ่งถอยหลัง เจอเส้นดำจะหยุด และตั้งลำ
 {
-  alignOnBlackLine(true);
+  ao();
+  resetEncoderPID();
+  while (1)
+  {
+    readport();
+    if ((port3 > ref3) && (port4 > ref4))
+    {
+      runHeadingPID(-28);
+    }
+    else if ((port3 < ref3) && (port4 < ref4))
+    {
+      ikb.motor(1, 1, 0);
+      ikb.motor(2, 1, 0);
+      delay(10);
+      ikb.motor(1, 1, 40);
+      ikb.motor(2, 1, 41);
+      delay(50);
+      ao();
+      break;
+    }
+    else if ((port3 < ref3) || (port4 < ref4))
+    {
+      ikb.motor(1, 1, 0);
+      ikb.motor(2, 1, 0);
+      ikb.motor(1, 1, 40);
+      ikb.motor(2, 1, 41);
+      delay(200);
+      ao();
+
+      bool reversingStraight = false;
+      while (1) // ตั้งลำ
+      {
+        readport();
+        if ((port3 > ref3) && (port4 > ref4))
+        {
+          if (!reversingStraight)
+          {
+            resetEncoderPID();
+            reversingStraight = true;
+          }
+          runHeadingPID(-20);
+        }
+        else if ((port3 < ref3) && (port4 > ref4))
+        {
+          reversingStraight = false;
+          ikb.motor(1, 1, 10);
+          ikb.motor(2, 2, 20);
+        }
+        else if ((port3 > ref3) && (port4 < ref4))
+        {
+          reversingStraight = false;
+          ikb.motor(1, 2, 30);
+          ikb.motor(2, 1, 10);
+        }
+        else if ((port3 < ref3) && (port4 < ref4))
+        {
+          ikb.motor(1, 1, 0);
+          ikb.motor(2, 1, 0);
+          ao();
+          break;
+        }
+      }
+      resetEncoderPID();
+    }
+  }
+  ao();
 }
 
 //////////////////////  ==  sw3    =//////////////
