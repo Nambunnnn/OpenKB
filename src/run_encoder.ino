@@ -7,6 +7,8 @@ struct HeadingPIDState
   float filteredErrorRate;
   float currentBaseSpeed;
   unsigned long previousTimeUs;
+  float previousAverageCount;
+  float pulseRate;
 };
 
 struct HeadingPIDState
@@ -15,9 +17,12 @@ struct HeadingPIDState
   float filteredYawRate;
 };
 
-static EncoderPIDState encoderPID = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+static EncoderPIDState encoderPID{};
 static HeadingPIDState headingPID = {0.0f, 0.0f};
 static long encoderPIDStartDifference = 0;
+static const float DRIVE_ACCELERATION = 260.0f;
+static const float DRIVE_DECELERATION = 450.0f;
+static const int MIN_APPROACH_SPEED = 18;
 
 static void readWheelEncoderCounts(long &leftCount, long &rightCount)
 {
@@ -33,16 +38,19 @@ static int encoderApproachSpeed(int targetSpeed, long countsRemaining, long targ
     return 0;
 
   const int direction = (targetSpeed < 0) ? -1 : 1;
-  const int speedMagnitude = min(abs(targetSpeed), 60);
-  const int minimumSpeed = min(speedMagnitude, 18);
-  const long decelerationCounts = min(targetCounts, (long)speedMagnitude * 2L);
-  if (decelerationCounts <= 0 || countsRemaining >= decelerationCounts)
-    return direction * speedMagnitude;
+  const int speedMagnitude = abs(constrain(targetSpeed, -MOTOR_SPEED_LIMIT, MOTOR_SPEED_LIMIT));
+  const int minimumSpeed = min(speedMagnitude, MIN_APPROACH_SPEED);
+  const float pulsesPerSpeed = 12.0f;
+  const int brakingSpeed = (int)lroundf(sqrtf(2.0f * DRIVE_DECELERATION * countsRemaining / pulsesPerSpeed));
+  return direction * constrain(brakingSpeed, minimumSpeed, speedMagnitude);
+}
 
-  const float fade = (float)countsRemaining / (float)decelerationCounts;
-  const int approachSpeed = minimumSpeed +
-                            (int)lroundf((speedMagnitude - minimumSpeed) * fade);
-  return direction * approachSpeed;
+static bool encoderDistanceReached(long countsRemaining, long targetCounts)
+{
+  const float speed = fabsf(encoderPID.currentBaseSpeed);
+  const float stoppingCounts = encoderPID.pulseRate * (0.06f + speed / (2.0f * DRIVE_DECELERATION));
+  return countsRemaining <= 0 ||
+         (speed <= MIN_APPROACH_SPEED + 6 && countsRemaining <= fminf(targetCounts * 0.25f, stoppingCounts));
 }
 
 void resetEncoderPID()
@@ -56,10 +64,12 @@ void resetEncoderPID()
   encoderPID.filteredErrorRate = 0.0f;
   encoderPID.currentBaseSpeed = 0.0f;
   encoderPID.currentCorrection = 0.0f;
+  encoderPID.previousAverageCount = (leftCount + rightCount) * 0.5f;
+  encoderPID.pulseRate = 0.0f;
   encoderPID.previousTimeUs = micros();
 
-  mpu.update();
-  headingPID.targetYaw = mpu.getAngleZ();
+  updateCompass();
+  headingPID.targetYaw = getCompassYaw();
   headingPID.filteredYawRate = 0.0f;
 }
 
@@ -87,20 +97,17 @@ void runHeadingPID(int baseSpeed)
 void runEncoderPID(int baseSpeed)
 >>>>>>> Program_Track
 {
-  const float ENCODER_KP = 3.5f;
-  const float ENCODER_KI = 0.08f;
-  const float ENCODER_KD = 0.03f;
+  const float ENCODER_KP = 8.0f;
+  const float ENCODER_KI = 0.2f;
+  const float ENCODER_KD = 0.15f;
   const float HEADING_KP = 1.8f;
   const float HEADING_KD = 0.15f;
-  const float MOTOR_SPEED_LIMIT = 60.0f;
   const float MAX_ENCODER_CORRECTION = 10.0f;
   const float MAX_HEADING_CORRECTION = 14.0f;
   const float MAX_TOTAL_CORRECTION = 20.0f;
   const float CORRECTION_SPEED_RATIO = 0.30f;
   const float INTEGRAL_LIMIT = 2.0f;
   const float ERROR_DEADBAND = 1.0f;
-  const float ACCELERATION_RATE = 900.0f;
-  const float DECELERATION_RATE = 450.0f;
   const float ERROR_RATE_FILTER_SECONDS = 0.05f;
   const unsigned long LOOP_US = 10000UL;
 
@@ -108,21 +115,30 @@ void runEncoderPID(int baseSpeed)
   if (nowUs - encoderPID.previousTimeUs < LOOP_US)
     return;
 
-  float dt = (nowUs - encoderPID.previousTimeUs) / 1000000.0f;
+  const float elapsed = (nowUs - encoderPID.previousTimeUs) / 1000000.0f;
   encoderPID.previousTimeUs = nowUs;
-  dt = constrain(dt, 0.005f, 0.05f);
-  mpu.update();
+  if (!updateCompass())
+  {
+    if (!compassSampleIsRecent())
+      runfd(0, 0);
+    return;
+  }
+  const float dt = constrain(elapsed, 0.005f, 0.05f);
 
-  const float requestedSpeed = constrain((float)baseSpeed, -MOTOR_SPEED_LIMIT, MOTOR_SPEED_LIMIT);
+  const float requestedSpeed = constrain(baseSpeed, -MOTOR_SPEED_LIMIT, MOTOR_SPEED_LIMIT);
   const bool accelerating = requestedSpeed * encoderPID.currentBaseSpeed >= 0.0f &&
                             fabsf(requestedSpeed) > fabsf(encoderPID.currentBaseSpeed);
-  const float rampRate = accelerating ? ACCELERATION_RATE : DECELERATION_RATE;
+  const float rampRate = accelerating ? DRIVE_ACCELERATION : DRIVE_DECELERATION;
   const float maxSpeedChange = rampRate * dt;
   encoderPID.currentBaseSpeed += constrain(requestedSpeed - encoderPID.currentBaseSpeed, -maxSpeedChange, maxSpeedChange);
 
   long leftCount;
   long rightCount;
   readWheelEncoderCounts(leftCount, rightCount);
+  const float averageCount = (leftCount + rightCount) * 0.5f;
+  const float pulseRate = (averageCount - encoderPID.previousAverageCount) / elapsed;
+  encoderPID.previousAverageCount = averageCount;
+  encoderPID.pulseRate += dt / (0.05f + dt) * (pulseRate - encoderPID.pulseRate);
   float error = (float)(rightCount - leftCount - encoderPIDStartDifference);
   if (fabsf(error) <= ERROR_DEADBAND)
     error = 0.0f;
@@ -132,8 +148,7 @@ void runEncoderPID(int baseSpeed)
   encoderPID.filteredErrorRate += filterAlpha * (errorRate - encoderPID.filteredErrorRate);
   encoderPID.previousError = error;
 
-  mpu.update();
-  float headingError = mpu.getAngleZ() - headingPID.targetYaw;
+  float headingError = getCompassYaw() - headingPID.targetYaw;
   while (headingError > 180.0f)
     headingError -= 360.0f;
   while (headingError < -180.0f)
@@ -142,7 +157,7 @@ void runEncoderPID(int baseSpeed)
     headingError = 0.0f;
   const float headingRateAlpha = dt / (0.05f + dt);
   headingPID.filteredYawRate += headingRateAlpha *
-                                (mpu.getGyroZ() - headingPID.filteredYawRate);
+                                (getCompassRate() - headingPID.filteredYawRate);
   const float headingRate = headingPID.filteredYawRate;
 
   const float direction = (encoderPID.currentBaseSpeed < 0.0f) ? -1.0f : 1.0f;
@@ -174,12 +189,50 @@ void runEncoderPID(int baseSpeed)
     rightSpeed *= scale;
     leftSpeed *= scale;
   }
-  runfd((int)lroundf(rightSpeed) - 2, (int)lroundf(leftSpeed));
+  const int rightCommand = (int)lroundf(rightSpeed);
+  const int trim = requestedSpeed == 0.0f ? 0 : min(2, MOTOR_SPEED_LIMIT - abs(rightCommand));
+  runfd(rightCommand - trim, (int)lroundf(leftSpeed));
 }
 
 void runHeadingPID(int baseSpeed)
 {
   runEncoderPID(baseSpeed);
+}
+
+static void waitForDriveToSettle()
+{
+  long lastLeft;
+  long lastRight;
+  readWheelEncoderCounts(lastLeft, lastRight);
+  const unsigned long startedAt = millis();
+  unsigned long stillSince = startedAt;
+  while (millis() - startedAt < 220 && millis() - stillSince < 30)
+  {
+    delay(5);
+    updateCompass();
+    long left;
+    long right;
+    readWheelEncoderCounts(left, right);
+    if (left != lastLeft || right != lastRight)
+    {
+      lastLeft = left;
+      lastRight = right;
+      stillSince = millis();
+    }
+  }
+}
+
+void stopEncoderDrive()
+{
+  const unsigned long brakingSince = millis();
+  while (encoderPID.currentBaseSpeed != 0.0f && millis() - brakingSince < 300)
+  {
+    runEncoderPID(0);
+    delay(5);
+  }
+  runfd(0, 0);
+  encoderPID.currentBaseSpeed = 0.0f;
+  waitForDriveToSettle();
 }
 
 void runblock_encoder()
@@ -221,15 +274,17 @@ void goback_encoder(int goback) // ถอยหลังโดยใช้อน
 
   while (true)
   {
-    noInterrupts();
-    leftCount = left_wheel_pulse_count;
-    rightCount = right_wheel_pulse_count;
-    interrupts();
+    readWheelEncoderCounts(leftCount, rightCount);
+    const long averageCount = (leftCount + rightCount) / 2;
+    const long countsRemaining = goback - averageCount;
 
-    if ((leftCount + rightCount) / 2 >= goback)
+    if (encoderDistanceReached(countsRemaining, goback))
+    {
+      stopEncoderDrive();
       break;
+    }
 
-    runHeadingPID(-60);
+    runEncoderPID(encoderApproachSpeed(-60, countsRemaining, goback));
 
     if (millis() - lastLog >= 100)
     {
@@ -239,9 +294,10 @@ void goback_encoder(int goback) // ถอยหลังโดยใช้อน
       Serial.println(rightCount);
       lastLog = millis();
     }
+
+    delay(1);
   }
 
-  ao();
   // ikb.motor(1, 1, 0); ikb.motor(2, 1, 0);  ao();
 }
 
@@ -635,18 +691,22 @@ void turnGyroDegrees(float degrees, bool turnRight)
     const int leftSpeed = (int)constrain(turnSpeed + balance, 0, 70);
 =======
   delay(200);
-  mpu.update();
-  float previousYaw = mpu.getAngleZ();
+  if (!updateCompass())
+  {
+    Serial.println("Gyro read failed before turn");
+    return;
+  }
+  float previousYaw = getCompassYaw();
   float turnedDegrees = 0.0f;
   float turnSign = 0.0f;
 
   const unsigned long turnStart = millis();
   const unsigned long timeoutMs = (unsigned long)max(5000.0f, targetDegrees * 100.0f + 3000.0f);
   const unsigned long CONTROL_INTERVAL_US = 10000UL;
-  const float TURN_KP = 2.2f;
-  const float TURN_MIN_SPEED = 16.0f;
-  const float TURN_MAX_SPEED = 75.0f;
-  const float TURN_TOLERANCE = 1.2f;
+  const float TURN_KP = 1.2f;
+  const float TURN_MIN_SPEED = 30.0f;
+  const float TURN_MAX_SPEED = 70.0f;
+  const float TURN_TOLERANCE = 0.5f;
   const float TURN_ACCELERATION_RATE = 1200.0f;
   const float TURN_DECELERATION_RATE = 1500.0f;
   const float BRAKE_LEAD_SECONDS = 0.04f;
@@ -665,8 +725,17 @@ void turnGyroDegrees(float degrees, bool turnRight)
     }
 
     previousTimeUs = nowUs;
-    mpu.update();
-    const float currentYaw = mpu.getAngleZ();
+    if (!updateCompass())
+    {
+      if (!compassSampleIsRecent())
+      {
+        Serial.println("Gyro signal lost during turn");
+        ao();
+        return;
+      }
+      continue;
+    }
+    const float currentYaw = getCompassYaw();
     float yawChange = currentYaw - previousYaw;
     if (yawChange > 180.0f)
       yawChange -= 360.0f;
@@ -676,7 +745,7 @@ void turnGyroDegrees(float degrees, bool turnRight)
     turnedDegrees += yawChange;
 >>>>>>> Program_Track
 
-    if (turnSign == 0.0f && fabsf(turnedDegrees) >= 0.2f)
+    if (turnSign == 0.0f && fabsf(turnedDegrees) >= 1.0f)
       turnSign = (turnedDegrees > 0.0f) ? 1.0f : -1.0f;
 
     if (turnSign == 0.0f)
@@ -695,7 +764,7 @@ void turnGyroDegrees(float degrees, bool turnRight)
 
     const float progress = turnedDegrees * turnSign;
     const float remainingDegrees = targetDegrees - progress;
-    const float rateTowardTarget = mpu.getGyroZ() * turnSign;
+    const float rateTowardTarget = getCompassRate() * turnSign;
     const float brakingDistance = fmaxf(TURN_TOLERANCE,
                                         rateTowardTarget * BRAKE_LEAD_SECONDS);
     if (remainingDegrees <= brakingDistance)
@@ -764,12 +833,12 @@ void LL_encoder()
 void RR2_encoder() // เลี้ยขวา  90 องศา ใช้เอนโค้ดเดอร์และเข็มทิศ   ***No Work
 {
   // mpu6050.update();
-  mpu.update();
+  updateCompass();
   left_wheel_pulse_count = 0;
   right_wheel_pulse_count = 0;
 
   // yawAngle1 = mpu6050.getAngleZ();   // old
-  yawAngle1 = mpu.getAngleZ();
+  yawAngle1 = getCompassYaw();
   // yawAngle = yawAngle - yawAngle;
   yawAngle2 = 0;        // yawAngle = mpu6050.getAngleZ();
   direct_degree = 1000; // set direct_degree เป็นค่าเริ่มต้น  1000
@@ -778,9 +847,9 @@ void RR2_encoder() // เลี้ยขวา  90 องศา ใช้เอ�
 
   do
   {
-    mpu.update();
+    updateCompass();
     readport();
-    yawAngle2 = mpu.getAngleZ();
+    yawAngle2 = getCompassYaw();
     direct_degree = 1000 - yawAngle2; //  direct_degree = 1000 + (yawAngle2 - yawAngle1);
     // Serial.println("Z Angle: " +String(yawAngle1) +"  " + "Direct Angle: " +String(direct_degree)+" " +"pulse = "+String(left_wheel_pulse_count) );
     ikb.motor(1, 1, 50);

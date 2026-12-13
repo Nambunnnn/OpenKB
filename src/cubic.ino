@@ -1,12 +1,34 @@
 
+static bool moveCubePusher(int angle, unsigned long waitMs)
+{
+   for (int attempt = 0; attempt < 3; ++attempt)
+   {
+      if (ikb.servo(1, angle))
+      {
+         delay(waitMs);
+         return true;
+      }
+      delay(10);
+   }
+   Serial.println("Cube pusher command failed");
+   return false;
+}
+
 void wang1() // วางขวา
 {
-   ikb.servo(1, 10);
-   delay(100); // port 1,  10 degree
-   ikb.servo(1, 120);
-   delay(1500); // port 1,  60 degree  delay(500);
-   ikb.servo(1, 10);
-   delay(80);
+   const int homeAngle = 10;
+   const int pushAngle = 180;
+   const int releaseAngle = 110;
+
+   ao(); // Stop the drive motors before loading the servo.
+   if (moveCubePusher(homeAngle, 300) &&
+       moveCubePusher(pushAngle, 650) &&
+       moveCubePusher(releaseAngle, 150))
+   {
+      // Ease off near the end of the stroke, then press again to free the cube.
+      moveCubePusher(pushAngle, 600);
+   }
+   moveCubePusher(homeAngle, 350);
 }
 
 ////////////////////////////////////////////////////////////

@@ -51,8 +51,8 @@ unsigned long last1 = 0;
 ////////////////////////compass////////////////////////
 
 // MPU6050 mpu6050(Wire);  //compass
-int yawAngle1 = 0; // float yawAngle = 0;
-int yawAngle2 = 0; // float yawAngle = 0;
+float yawAngle1 = 0;
+float yawAngle2 = 0;
 int direct_degree = 0;
 int menunumber = 0;
 int currentnumber = 0;
@@ -68,6 +68,7 @@ volatile long left_wheel_pulse_count = 0;
 
 // Encoder calibration: one wheel revolution produces 286 rising-edge pulses.
 const int ENCODER_COUNTS_PER_WHEEL_LAP = 286;
+const int MOTOR_SPEED_LIMIT = 100;
 
 ////////////////////////////////////////////////////////////////////////////
 // ประกาศตัวแปรสำหรับจัดการเวลา
@@ -90,8 +91,8 @@ int port4 = 3;
 // int port5=4;
 
 ////////////////ค่าอ้างอิงที่ใช้แทรกเส้นของแต่ละพอร์ต//////////////////////
-int ref1 = 600; // ref1=589;
-int ref2 = 600; // ref2=553;
+int ref1 = 589; // ref1=589;
+int ref2 = 553; // ref2=553;
 int ref3 = 2700;
 int ref4 = 2700;
 
@@ -139,7 +140,7 @@ void setup()
 
   /////////เข็มทิศใหม่//////////
 
-  byte status = mpu.begin();
+  byte status = mpu.begin(1); // +/-500 degrees per second
   Serial.print(F("MPU6050 status: "));
   Serial.println(status);
   while (status != 0)
@@ -147,6 +148,7 @@ void setup()
   } // stop everything if could not connect to MPU6050
 
   Serial.println(F("Calculating offsets, do not move MPU6050"));
+  ao();
   delay(1000);
   mpu.calcOffsets(true, true); // gyro and accelero
   Serial.println("Done!\n");
@@ -155,9 +157,6 @@ void setup()
   calibrateYaw();
   /////////////////////show  text massage////////////////////////////////////////////
   matrix.begin(0x70); // pass in the address
-  msg_count();
-  msg1();
-  ao();
 
   ////////////////////Encoder//////////////////////////////////////
 
@@ -170,9 +169,6 @@ void setup()
 
   //////////////////////////////////////////////////////////////////////////////////
 
-  openkb_ok(); // รอกดสวิตช์ sw1 ก่อนจึงจะเริ่มทำงาน
-  ao();
-
   ///////////////////For Test Program/////////////////////
   // linestop();
   // runcompass(3500);  //delay(1200);  no work no stop
@@ -181,162 +177,86 @@ void setup()
 
 void loop()
 {
-  // sw1();
-  // sw2();
-  // sw3();
+  const int knob = constrain(analogRead(25), 0, 4095);
+  const int selectedMenu = knob * 11 / 4096;
+  static int lastMenu = -1;
+  static bool showSensors = false;
 
-  // bool s3Pressed = sw3();
-
-  // menu_encoder();
-  delay(20);
-  // int menu = map(menunumber,0,10,0,10);
-  int nob = analogRead(25);
-  int menu = map(nob, 0, 4095, 0, 10);
-
-  Item(); // แสดงผลรายละเอียดแต่ละเมนู
-          //   OLED.display();
-  //  delay(80);
-
-  Serial.print("menu : ");
-  Serial.println(menu);
-
-  if ((sw1() == 0) and (menu == 0))
+  if (selectedMenu != lastMenu)
   {
-    msg_MENU();
+    lastMenu = selectedMenu;
+    showSensors = false;
+    xPos = 0;
+    needsUpdate = true;
+    Serial.print("menu : ");
+    Serial.println(selectedMenu);
   }
-  if ((sw1() == 0) and (menu == 1))
+
+  const bool buttonDown = sw1() == LOW || sw2() == LOW;
+  // A button held at startup or after a run must be released before starting again.
+  static bool lastButtonDown = buttonDown;
+  static bool buttonWasDown = buttonDown;
+  static unsigned long buttonChangedAt = millis();
+
+  if (buttonDown != lastButtonDown)
   {
-    for (int x = 1; x >= 1; x++)
-    {
-      readport_matrix();
-    }
-  } // ทำงานตามเมนูที่ 1  // { readlightsensor();}}
-  if ((sw1() == 0 || sw2() == 0) and (menu == 2))
-  {
-    for (int y = 1; y <= 1; y++)
-    {
-      color_green();
-    }
-  } // ทำงานตามเมนูที่ 2  //{track_line();}
-  if ((sw1() == 0 || sw2() == 0) and (menu == 3))
-  {
-    for (int y = 1; y <= 1; y++)
-    {
-      Line_L_backstop();
-    }
+    lastButtonDown = buttonDown;
+    buttonChangedAt = millis();
   }
-  if ((sw1() == 0 || sw2() == 0) and (menu == 4))
+
+  if (buttonDown != buttonWasDown && millis() - buttonChangedAt >= 20)
   {
-    for (int x = 1; x <= 1; x++)
+    buttonWasDown = buttonDown;
+    if (buttonWasDown)
     {
-      program4();
-    }
-  } // ทำงานตามเมนูที่ 4 จำนวน 1 รอบ
-  if ((sw1() == 0 || sw2() == 0) and (menu == 5))
-  {
-    for (int x = 1; x <= 1; x++)
-    {
-      turncompass_RR(70);
-    }
-  } // ถ้า x>= 1 จะทำงานไม่รู้จบ
-  if ((sw1() == 0 || sw2() == 0) and (menu == 6))
-  {
-    for (int x = 1; x <= 1; x++)
-    {
-      encoderRun();
-    }
-  } // ถ้า x<= 1 จะทำงานเพียง  1  รอบ
-  if ((sw1() == 0 || sw2() == 0) and (menu == 7))
-  {
-    for (int x = 1; x <= 1; x++)
-    {
-      linestop();
+      matrix.setRotation(0);
+      if (selectedMenu >= 2)
+        calibrateYaw();
+      switch (selectedMenu)
+      {
+        case 1: showSensors = !showSensors; break;
+        case 2: color_green(); break;
+        case 3: Line_L_backstop(); break;
+        case 4: program4(); break;
+        case 5: turncompass_RR(70); break;
+        case 6: encoderRun(); break;
+        case 7: linestop(); break;
+        case 8: left_turn(); break;
+        case 9: right_turn(); break;
+        case 10: mainProgram(); break;
+      }
+      xPos = 0;
+      needsUpdate = true;
     }
   }
-  if ((sw1() == 0 || sw2() == 0) and (menu == 8))
-  {
-    left_turn();
-  }
-  if ((sw1() == 0) && menu == 9)
-  {
-    right_turn();
-  } // 640 ล้อยาง,  616
-  // if  ((sw1() == 0 || (sw3() == 1) ) and(menu==9))   /*{for (int x=1; x<=1; x++)  */   { triggerFlag = false;  turncompass_LL(70);   }
-  if ((sw1() == 0 || sw2() == 0) and (menu == 10))
-  {
-    for (int x = 1; x >= 1; x++)
-    {
-      mainProgram();
-    }
-  } // 323  ล้อยาง   //
 
-  // OLED.clearDisplay();  testcompass();
+  if (showSensors)
+    readport_matrix();
+  else
+    Item(selectedMenu);
 
-} // end loop
+  updateCompass();
+  delay(5);
+}
 
-//////////////////////////////////////////////////////////////////////
-////////////////////////////////////แสดงผลรายละเอียดแต่ละเมนู///// //////////////////////////////////////////////////////
+void Item(int selectedMenu)
+{
+  switch (selectedMenu)
+  {
+    case 0: msg_MENU(); break;
+    case 1: msg111(); break;
+    case 2: msg222(); break;
+    case 3: msg333(); break;
+    case 4: msg444(); break;
+    case 5: msg555(); break;
+    case 6: msg666(); break;
+    case 7: msg777(); break;
+    case 8: msg888(); break;
+    case 9: msg999(); break;
+    case 10: msg10(); break;
+  }
+}
 
-void Item()
-{ //
-
-  // int nob = analogRead(25);        //ตัวหมุนปรับค่า(knop) ต่อที่พอร์ต 25
-  // menu_encoder();
-
-  // int menu = map(menunumber,0,10,0,10); //แปลงค่า  0- 4095 เป็น 0-12 หรือ มีเมนู 12 เมนู
-  // while(menu==0){OLED.setCursor(0,15); OLED.println(" "); break;}
-  int nob = analogRead(25);
-  int menu = map(nob, 0, 4095, 0, 10);
-  if (menu == 0)
-  {
-    msg_MENU();
-  }
-  else if (menu == 1)
-  {
-    msg111();
-  }
-  else if (menu == 2)
-  {
-    msg222();
-  }
-  else if (menu == 3)
-  {
-    msg333();
-  }
-  else if (menu == 4)
-  {
-    msg444();
-  }
-  else if (menu == 5)
-  {
-    msg555();
-  }
-  else if (menu == 6)
-  {
-    msg666();
-  }
-  else if (menu == 7)
-  {
-    msg777();
-  }
-  else if (menu == 8)
-  {
-    msg888();
-  }
-  else if (menu == 9)
-  {
-    msg999();
-  }
-  else if (menu == 10)
-  {
-    msg10();
-  }
-
-  // delay(100);
-} /// end Item Function
-//////////////////สิ้นสุดส่วนแสดงผลรายละเอียดแต่ละเมนู/////////////
-
-//////////////////////////////////////////////////////////////////////////////////////////
 void readport()
 {
   port1 = ikb.analogRead(0); // เดิม  1
@@ -357,41 +277,34 @@ void left_wheel_pulse()
 }
 ////////////////////////////////////////////////
 void linestop()
-{             // หยุดเมิ้อเจอเส้น ดำ ด้านหน้า
-  // Only sample the front line sensors here. The rear sensors are not used
-  // for this stop and add extra work to every high-speed detection cycle.
-  port1 = ikb.analogRead(0);
-  port2 = ikb.analogRead(1);
-  mpu.update();
+{
+  readport();
+  updateCompass();
+  noInterrupts();
   left_wheel_pulse_count = 0;
   right_wheel_pulse_count = 0;
-  resetHeadingPID(mpu.getAngleZ());
-  const int LINE_APPROACH_SPEED = 60;
-  uint8_t blackSampleHistory = 0;
+  interrupts();
+  resetHeadingPID(getCompassYaw());
+  int blackStableCount = 0;
 
   do
   {
-    port1 = ikb.analogRead(0);
-    port2 = ikb.analogRead(1);
-    runHeadingPID(LINE_APPROACH_SPEED);
+    readport();
+    runHeadingPID(45);
 
-    // Keep a three-sample window and accept two black readings. This filters
-    // one noisy sample while reacting sooner than three consecutive readings.
-    const bool blackDetected = (port1 < ref1) || (port2 < ref2);
-    blackSampleHistory = ((blackSampleHistory << 1) | (blackDetected ? 1U : 0U)) & 0x07U;
-  } while (((blackSampleHistory & 0x01U) +
-            ((blackSampleHistory >> 1) & 0x01U) +
-            ((blackSampleHistory >> 2) & 0x01U)) < 2U);
+    if (port1 < ref1 && port2 < ref2)
+      blackStableCount++;
+    else
+      blackStableCount = 0;
+  } while (blackStableCount < 3);
 
   ikb.motor(1, 2, 30);
-  ikb.motor(2, 2, 30); // หยุดลุย    runfd(-60,-51);
-  delay(80);          // รอเวลาเพื่อรับคำสั่งถัดไป
+  ikb.motor(2, 2, 30);
+  delay(100);
 
-  goback_encoder(85); // ถอย หมุนครึ่งรอบล้อ  //45   goback_encoder(75);
-
+  goback_encoder(50);
   ao();
-
-} // end linestop
+}
 
 ///////////////////////////////////////////////////////////////////////////////
 
@@ -424,11 +337,11 @@ void testtime(int time_act)
   ao(); // หยุดการทำงานของอุปกรณ์
 }
 
-void runMotorSigned(int motor, int speed)
+bool runMotorSigned(int motor, int speed)
 {
-  speed = constrain(speed, -60, 60);
+  speed = constrain(speed, -MOTOR_SPEED_LIMIT, MOTOR_SPEED_LIMIT);
   const int direction = (speed < 0) ? 2 : 1;
-  ikb.motor(motor, direction, abs(speed));
+  return ikb.motor(motor, direction, abs(speed));
 }
 
 void runfd(int motor1, int motor2) /// Signed speed: positive forward, negative reverse.
@@ -480,51 +393,54 @@ void black_stop() /////วิ่งถอยหลัง เจอเส้น�
     readport();
     if ((port3 > ref3) && (port4 > ref4))
     {
-      // Reverse at speed 60 while the heading PID keeps the robot straight.
-      runHeadingPID(-60);
-    } // ถอยตรง
-
-    else if ((port3 < ref3) && (port4 < ref4)) // เจอ ดำๆ  หยุด
+      runHeadingPID(-28);
+    }
+    else if ((port3 < ref3) && (port4 < ref4))
     {
+      ikb.motor(1, 1, 0);
+      ikb.motor(2, 1, 0);
+      delay(10);
+      ikb.motor(1, 1, 40);
+      ikb.motor(2, 1, 41);
+      delay(50);
       ao();
       break;
     }
 
     else if ((port3 < ref3) || (port4 < ref4))
     {
-<<<<<<< HEAD
       ikb.motor(1, 1, 0);
       ikb.motor(2, 1, 0);
       ikb.motor(1, 1, 40);
       ikb.motor(2, 1, 41);
       delay(200);
       ao();
-      while (1) // ตั้งลำ
 
-=======
-      bool sensorTurned = false;
-      while (1)
->>>>>>> Program_Track
+      bool reversingStraight = false;
+      while (1) // ตั้งลำ
       {
         readport();
-        if ((port3 > ref3) && (port4 > ref4)) /// ถ้าหลังเจอขวาๆ  ถอยหลัง
+        if ((port3 > ref3) && (port4 > ref4))
         {
-          ikb.motor(1, 2, 20);
-          ikb.motor(2, 2, 20);
+          if (!reversingStraight)
+          {
+            resetEncoderPID();
+            reversingStraight = true;
+          }
+          runHeadingPID(-20);
         }
-
-        else if ((port3 < ref3) && (port4 > ref4)) /// ถ้าหลังซ้ายเจอดำ  ล้อขวาถอยหลัง
+        else if ((port3 < ref3) && (port4 > ref4))
         {
+          reversingStraight = false;
           ikb.motor(1, 1, 10);
           ikb.motor(2, 2, 20);
         }
-
-        else if ((port3 > ref3) && (port4 < ref4)) /// ถ้าหลังขวาเจอดำก่อน  ล้อซ้ายถอยหล้ง
+        else if ((port3 > ref3) && (port4 < ref4))
         {
+          reversingStraight = false;
           ikb.motor(1, 2, 30);
           ikb.motor(2, 1, 10);
         }
-
         else if ((port3 < ref3) && (port4 < ref4))
         {
           ikb.motor(1, 1, 0);
@@ -532,38 +448,12 @@ void black_stop() /////วิ่งถอยหลัง เจอเส้น�
           ao();
           break;
         }
-<<<<<<< HEAD
-=======
-        else if (!leftBlack && !rightBlack)
-        {
-          if (sensorTurned)
-          {
-            resetEncoderPID();
-            sensorTurned = false;
-          }
-          runEncoderPID(-20);
-        }
-        else
-        {
-          sensorTurned = true;
-          if (leftBlack)
-            runfd(-10, -30);
-          else
-            runfd(-30, -10);
-        }
       }
+      resetEncoderPID();
     }
   }
->>>>>>> Program_Track
-
-      } // end while //ตั้งลำ
-
-    } // end ในตั้งลำตั้งลำ
-  } // end while  นอกสุด
-  // ikb.motor(1, 1, 41 );  delay(60);    //ปรับให้ตั้งฉากตรงมากขึ้น
   ao();
-
-} // end void black_stop
+}
 
 //////////////////////  ==  sw3    =//////////////
 // ตัวอย่าง state ที่ถูกสั่งด้วยปุ่ม

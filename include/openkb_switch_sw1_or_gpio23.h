@@ -19,7 +19,7 @@ int sw1_ok(){
 
 int sw2(){
   pinMode(_sw2,INPUT_PULLUP);
-  return digitalRead(_sw1);
+  return digitalRead(_sw2);
 }
 
 

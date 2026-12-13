@@ -648,50 +648,48 @@ void msg10()
 
 void msg_MENU()
 {
-    matrix.setTextSize(1);
-    matrix.setTextWrap(false); // we dont want text to wrap so it scrolls nicely
-    matrix.setTextColor(LED_ON);
-    matrix.setRotation(1);
-    for (int8_t x = 7; x >= -55; x--)
-    { // ทำให้ข้อความวิ่ง   (int8_t x=7; x>=-36; x--)
+    const unsigned long now = millis();
+    if (needsUpdate || now - previousMillis >= SCROLL_DELAY)
+    {
+        previousMillis = now;
+        needsUpdate = false;
+        matrix.setTextSize(1);
+        matrix.setTextWrap(false);
+        matrix.setTextColor(LED_ON);
+        matrix.setRotation(1);
         matrix.clear();
-        matrix.setCursor(x, 0); // matrix.setCursor(0,0); ==> ไม่วิ่ง
-        matrix.print("MENU");   // ข้อความที่ต้องการให้วิ่ง
+        matrix.setCursor(xPos, 0);
+        matrix.print("MENU");
         matrix.writeDisplay();
-        delay(40);
+        if (--xPos < -24)
+            xPos = 7;
     }
-    matrix.setRotation(0);
 }
-
-////////////////////////////////////////////////////////////////
 
 void readport_matrix()
 {
-    while (1)
+    static int16_t sensorX = 0;
+    const unsigned long now = millis();
+    if (needsUpdate || now - previousMillis >= 80)
     {
+        if (needsUpdate)
+            sensorX = 0;
+        needsUpdate = false;
+        previousMillis = now;
+
         readport();
-
-        while (sw1() == 0)
-        {
-            for (int x = 1; x <= 3; x++)
-            {
-                Serial.println("P1= " + String(port1) + "  " + "P2= " + String(port2) + "  " + "P3= " + String(port3) + "  ");
-                msg2();
-                delay(50);
-            } // end for
-        } // end while
-
-        while (sw2() == 0)
-        {
-            for (int x = 1; x <= 3; x++)
-            { //(int x=1; x >=1; x++)
-                Serial.println("P3= " + String(port3) + "  " + "P4= " + String(port4));
-                msg3();
-                delay(50);
-            } // end for
-        } // end while
-
-    } // end while1
+        char text[48];
+        snprintf(text, sizeof(text), "P1=%d P2=%d P3=%d P4=%d", port1, port2, port3, port4);
+        Serial.println(text);
+        matrix.setRotation(1);
+        matrix.setTextSize(1);
+        matrix.setTextWrap(false);
+        matrix.setTextColor(LED_ON);
+        matrix.clear();
+        matrix.setCursor(sensorX, 0);
+        matrix.print(text);
+        matrix.writeDisplay();
+        if (--sensorX < -6 * (int)strlen(text))
+            sensorX = 7;
+    }
 }
-
-//////////////////////////////////////////////////////////////
